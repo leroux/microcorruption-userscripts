@@ -140,3 +140,13 @@ describe("viewFrames", () => {
     expect(viewFrames(listing, [], regs(0x4400, 0), mem())).toEqual([]);
   });
 });
+
+import { depthLabel } from "../src/ui/callstack";
+describe("frame bracket labels", () => {
+  test("groups depths compactly", () => {
+    expect(depthLabel([2])).toBe("#2");
+    expect(depthLabel([1, 2])).toBe("#1,2");
+    expect(depthLabel([3, 1, 2])).toBe("#1–3");
+    expect(depthLabel([0, 2, 3])).toBe("#0,2,3");
+  });
+});

@@ -35,8 +35,8 @@ ${Object.entries(SYNTAX)
 ::highlight(mc-mem-last) { background-color: ${CHANGE.last}; color: #fff; }
 ::highlight(mc-mem-recent) { background-color: ${CHANGE.recent}; }
 /* stack frames in the memory dump */
-::highlight(mc-frame-a) { background-color: rgba(0, 185, 160, 0.13); }
-::highlight(mc-frame-b) { background-color: rgba(199, 146, 234, 0.16); }
+::highlight(mc-frame-a) { background-color: rgba(0, 185, 160, 0.26); }
+::highlight(mc-frame-b) { background-color: rgba(199, 146, 234, 0.3); }
 ::highlight(mc-retslot) { color: #3ddc84; text-decoration: underline 1px #3ddc84; }
 ::highlight(mc-retbad) { background-color: rgba(255, 50, 50, 0.75); color: #fff; }
 
@@ -91,6 +91,17 @@ html.mcplus-nostack .mcplus-callstack { display: none !important; }
 
 /* current instruction in the listing (the site marks it with inline red) */
 #asmbox .insn[style*="red"] { background: rgba(255, 80, 80, 0.16); box-shadow: inset 2px 0 #ff5050; }
+
+/* frame brackets beside the memory dump */
+:has(> #memorybox) { position: relative; }
+html:not(.mcplus-nostack) #memorybox { padding-left: 44px !important; }
+/* the site places its "track" tags at fixed x positions: move them past the gutter */
+html:not(.mcplus-nostack) #memorybox .watchbox, html:not(.mcplus-nostack) #memorybox .watchline { transform: translateX(44px); }
+.mcplus-brackets { position: absolute; overflow: hidden; pointer-events: none; }
+.mcplus-brackets > div { position: absolute; left: 0; top: 0; width: 44px; }
+.mcplus-bracket { position: absolute; width: 5px; border: 2px solid; border-right: none; box-sizing: border-box; pointer-events: auto; }
+.mcplus-bracket-label { position: absolute; left: 18px; max-width: 26px; overflow: hidden; font: bold 10px/14px monospace;
+  white-space: nowrap; text-overflow: clip; pointer-events: auto; cursor: default; }
 
 /* branch-arrow gutter */
 #asmbox { position: relative; padding-left: calc(3px + var(--mcplus-gutter, 0px)) !important; }

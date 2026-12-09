@@ -61,8 +61,9 @@ export function legendFor(which: string, s: Settings): Legend | null {
       if (s.changes) items.push(...changeItems(s));
       if (s.callStack) {
         items.push(
-          { sw: box("rgba(0, 185, 160, 0.35)"), label: "A stack frame" },
-          { sw: box("rgba(199, 146, 234, 0.4)"), label: "The next frame (frames alternate these tints)" },
+          { sw: box("rgba(0, 185, 160, 0.45)"), label: "A stack frame's bytes" },
+          { sw: box("rgba(199, 146, 234, 0.5)"), label: "The next frame's bytes (frames alternate tints)" },
+          { sw: text("[ #1", "color:#d3a6f0;font-weight:bold"), label: "Frame extent, numbered like the Call Stack (hover for its name)" },
           { sw: text("5c45", "color:#3ddc84;text-decoration:underline 1px #3ddc84"), label: "Saved return address of a frame" },
           { sw: text("4141", "background:rgba(255,50,50,.75);color:#fff"), label: "Return address overwritten (overflow!)" },
         );
@@ -72,7 +73,10 @@ export function legendFor(which: string, s: Settings): Legend | null {
       return {
         inline: s.changes ? changeInline : [],
         items,
-        notes: ["Colours apply to both the hex bytes and their ASCII column."],
+        notes: [
+          "Colours apply to both the hex bytes and their ASCII column.",
+          ...(s.callStack ? ["The site folds all-zero rows into *, so a big frame may show few bytes; its bracket still spans it."] : []),
+        ],
       };
     }
     case "disassembly": {

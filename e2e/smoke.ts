@@ -103,6 +103,7 @@ check("call stack at getsn: getsn ← main (found by scanning)", fns[0] === "~ge
 for (let i = 0; i < 4; i++) await d.cmd("s", 200); // push r14, push r15, push #0x2, call INT
 fns = await frameRows();
 check("stepping into INT pushes an exact frame", fns[0] === "INT" && fns[1].replace("~", "") === "getsn", fns);
+check("frame brackets drawn beside the memory dump", (await page.locator(".mcplus-bracket").count()) >= 2, await page.locator(".mcplus-bracket-label").allInnerTexts());
 check("return slots marked in the memory dump", await page.evaluate(() => (CSS as any).highlights.get("mc-retslot")?.size > 0));
 await d.cmd("unbreak 458a");
 // putchar's INT call needs no input, so we can single-step through its ret

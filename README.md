@@ -44,7 +44,10 @@ A **History** box lists every step, continue, input and register/memory edit.
 - A line at the bottom shows which registers point into which frame (`sp→#0+0  r4→#2+10`).
 - Frames are exact while single-stepping (every `call`/`ret` is seen). After a `continue` or
   step over, new frames are found by scanning the stack for return addresses (marked `~`).
-- In the memory dump, frames are tinted and saved return addresses underlined green.
+- In the memory dump, each frame gets a bracket in a gutter on the left, numbered like the
+  Call Stack (`#2`, or `#1–3` when small frames share a row; hover for names and ranges). The
+  bracket spans the rows the site folds into `*`, so big frames stay visible. Frame bytes are
+  tinted and saved return addresses underlined green.
 - **Overflow detection:** if a tracked return address is overwritten, it turns red in the
   dump and the Call Stack box, and the History row of the `ret` that uses it is flagged
   (`⚠ ret to 4141, expected 455c`).

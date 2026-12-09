@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microcorruption+
 // @namespace    https://github.com/leroux/microcorruption-userscripts
-// @version      0.5.1
+// @version      0.5.2
 // @description  Debugger upgrades for microcorruption.com: execution history / time travel, change highlighting, and more.
 // @match        https://microcorruption.com/*
 // @run-at       document-start
@@ -15,10 +15,10 @@
     // Two installed copies (say, one from GitHub and one from the dev server)
     // would hook the emulator twice and fight; the first one to run wins.
     if (window.__mcplusLoaded) {
-      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.5.1" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
+      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.5.2" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
       return;
     }
-    window.__mcplusLoaded = "0.5.1" + ("" ? ", " + "" : "");
+    window.__mcplusLoaded = "0.5.2" + ("" ? ", " + "" : "");
 (() => {
 
   // src/emu.ts
@@ -1086,8 +1086,8 @@ ${Object.entries(SYNTAX).map(([k, c]) => `::highlight(mc-${k}) { color: ${c}; }`
 ::highlight(mc-mem-last) { background-color: ${CHANGE.last}; color: #fff; }
 ::highlight(mc-mem-recent) { background-color: ${CHANGE.recent}; }
 /* stack frames in the memory dump */
-::highlight(mc-frame-a) { background-color: rgba(0, 185, 160, 0.13); }
-::highlight(mc-frame-b) { background-color: rgba(199, 146, 234, 0.16); }
+::highlight(mc-frame-a) { background-color: rgba(0, 185, 160, 0.26); }
+::highlight(mc-frame-b) { background-color: rgba(199, 146, 234, 0.3); }
 ::highlight(mc-retslot) { color: #3ddc84; text-decoration: underline 1px #3ddc84; }
 ::highlight(mc-retbad) { background-color: rgba(255, 50, 50, 0.75); color: #fff; }
 
@@ -1142,6 +1142,17 @@ html.mcplus-nostack .mcplus-callstack { display: none !important; }
 
 /* current instruction in the listing (the site marks it with inline red) */
 #asmbox .insn[style*="red"] { background: rgba(255, 80, 80, 0.16); box-shadow: inset 2px 0 #ff5050; }
+
+/* frame brackets beside the memory dump */
+:has(> #memorybox) { position: relative; }
+html:not(.mcplus-nostack) #memorybox { padding-left: 44px !important; }
+/* the site places its "track" tags at fixed x positions: move them past the gutter */
+html:not(.mcplus-nostack) #memorybox .watchbox, html:not(.mcplus-nostack) #memorybox .watchline { transform: translateX(44px); }
+.mcplus-brackets { position: absolute; overflow: hidden; pointer-events: none; }
+.mcplus-brackets > div { position: absolute; left: 0; top: 0; width: 44px; }
+.mcplus-bracket { position: absolute; width: 5px; border: 2px solid; border-right: none; box-sizing: border-box; pointer-events: auto; }
+.mcplus-bracket-label { position: absolute; left: 18px; max-width: 26px; overflow: hidden; font: bold 10px/14px monospace;
+  white-space: nowrap; text-overflow: clip; pointer-events: auto; cursor: default; }
 
 /* branch-arrow gutter */
 #asmbox { position: relative; padding-left: calc(3px + var(--mcplus-gutter, 0px)) !important; }
@@ -1569,8 +1580,88 @@ ${note}` : "");
     }
     setHighlight("mc-frame-a", a, 0);
     setHighlight("mc-frame-b", b, 0);
-    setHighlight("mc-retslot", slot, 0);
-    setHighlight("mc-retbad", bad, 3);
+    setHighlight("mc-retslot", slot, 3);
+    setHighlight("mc-retbad", bad, 4);
+    drawFrameBrackets(views);
+  }
+  function depthLabel(d) {
+    const s = [...d].sort((a, b) => a - b);
+    const consecutive = s.every((x, i) => i === 0 || x === s[i - 1] + 1);
+    return "#" + (s.length > 2 && consecutive ? `${s[0]}–${s[s.length - 1]}` : s.join(","));
+  }
+  var FRAME_COLORS = ["#2fd3bb", "#d3a6f0"];
+  var scrollHooked = new WeakSet;
+  function drawFrameBrackets(views) {
+    const box = document.getElementById("memorybox");
+    const host = box?.parentElement;
+    if (!box || !host)
+      return;
+    let layer = host.querySelector(":scope > .mcplus-brackets");
+    if (!views.length) {
+      layer?.remove();
+      return;
+    }
+    if (!layer) {
+      layer = h("div", { class: "mcplus-brackets", [OURS]: "" }, h("div", {}));
+      host.append(layer);
+    }
+    const inner = layer.firstElementChild;
+    const place = () => {
+      layer.style.top = `${box.offsetTop}px`;
+      layer.style.left = `${box.offsetLeft}px`;
+      layer.style.width = `${box.clientWidth}px`;
+      layer.style.height = `${box.clientHeight}px`;
+      inner.style.transform = `translateY(${-box.scrollTop}px)`;
+    };
+    if (!scrollHooked.has(box)) {
+      scrollHooked.add(box);
+      box.addEventListener("scroll", place, { passive: true });
+    }
+    const y0 = box.getBoundingClientRect().top - box.scrollTop;
+    const raw = [];
+    for (const pre of box.querySelectorAll("pre")) {
+      const t = pre.textContent ?? "";
+      const m = /^([0-9a-f]{4}):/i.exec(t);
+      if (!m && t.trim() !== "*")
+        continue;
+      const r = pre.getBoundingClientRect();
+      raw.push({ base: m ? parseInt(m[1], 16) : undefined, top: r.top - y0, bottom: r.bottom - y0 });
+    }
+    const rows = [];
+    raw.forEach((r, i) => {
+      if (r.base !== undefined)
+        rows.push({ lo: r.base, hi: r.base + 16, top: r.top, bottom: r.bottom });
+      else {
+        const prev = raw[i - 1]?.base;
+        const next = raw.slice(i + 1).find((x) => x.base !== undefined)?.base ?? 65536;
+        if (prev !== undefined)
+          rows.push({ lo: prev + 16, hi: next, top: r.top, bottom: r.bottom });
+      }
+    });
+    const parts = [];
+    const labels = new Map;
+    for (const v of views) {
+      const hit = rows.filter((r) => r.lo < v.hi && r.hi > v.lo);
+      if (!hit.length)
+        continue;
+      const top = Math.min(...hit.map((r) => r.top)) + 2;
+      const bottom = Math.max(...hit.map((r) => r.bottom)) - 2;
+      const color = v.clobbered !== undefined ? "#ff6b6b" : FRAME_COLORS[v.depth % 2];
+      const lane = v.depth % 3;
+      const title = `#${v.depth} ${v.exact ? "" : "~"}${v.fn}  ${hex42(v.lo)}–${hex42(v.hi - 1)}${v.clobbered !== undefined ? "  ⚠ return address overwritten" : ""}`;
+      parts.push(h("div", { class: "mcplus-bracket", title, style: `left:${3 + lane * 4}px;top:${top}px;height:${Math.max(4, bottom - top)}px;border-color:${color}` }));
+      const l = labels.get(top) ?? labels.set(top, { depths: [], titles: [], color }).get(top);
+      l.depths.push(v.depth);
+      l.titles.push(title);
+      if (v.clobbered !== undefined)
+        l.color = "#ff6b6b";
+    }
+    for (const [top, l] of labels) {
+      parts.push(h("div", { class: "mcplus-bracket-label", title: l.titles.join(`
+`), style: `top:${top - 1}px;color:${l.color}` }, depthLabel(l.depths)));
+    }
+    inner.replaceChildren(...parts);
+    place();
   }
 
   // src/ui/layout.ts
@@ -2062,7 +2153,7 @@ The site's own level progress is not touched.`))
         if (s.changes)
           items.push(...changeItems(s));
         if (s.callStack) {
-          items.push({ sw: box("rgba(0, 185, 160, 0.35)"), label: "A stack frame" }, { sw: box("rgba(199, 146, 234, 0.4)"), label: "The next frame (frames alternate these tints)" }, { sw: text("5c45", "color:#3ddc84;text-decoration:underline 1px #3ddc84"), label: "Saved return address of a frame" }, { sw: text("4141", "background:rgba(255,50,50,.75);color:#fff"), label: "Return address overwritten (overflow!)" });
+          items.push({ sw: box("rgba(0, 185, 160, 0.45)"), label: "A stack frame's bytes" }, { sw: box("rgba(199, 146, 234, 0.5)"), label: "The next frame's bytes (frames alternate tints)" }, { sw: text("[ #1", "color:#d3a6f0;font-weight:bold"), label: "Frame extent, numbered like the Call Stack (hover for its name)" }, { sw: text("5c45", "color:#3ddc84;text-decoration:underline 1px #3ddc84"), label: "Saved return address of a frame" }, { sw: text("4141", "background:rgba(255,50,50,.75);color:#fff"), label: "Return address overwritten (overflow!)" });
         }
         if (!items.length)
           return null;
@@ -2070,7 +2161,10 @@ The site's own level progress is not touched.`))
         return {
           inline: s.changes ? changeInline : [],
           items,
-          notes: ["Colours apply to both the hex bytes and their ASCII column."]
+          notes: [
+            "Colours apply to both the hex bytes and their ASCII column.",
+            ...s.callStack ? ["The site folds all-zero rows into *, so a big frame may show few bytes; its bracket still spans it."] : []
+          ]
         };
       }
       case "disassembly": {
@@ -2444,7 +2538,7 @@ The site's own level progress is not touched.`))
   }
 
   // src/main.ts
-  var VERSION = "0.5.1";
+  var VERSION = "0.5.2";
   var session = null;
   var hooks = installHooks(window, [...API_NAMES], {
     transform: (name, _args, result) => name === "msp430_snapshot_all" && session ? session.transformSnapshot(result) : result,
