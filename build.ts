@@ -44,9 +44,17 @@ async function build() {
   // With @grant none, Tampermonkey/Violentmonkey usually do that; if a
   // manager runs us in an isolated sandbox instead (some Firefox setups),
   // inject the code into the page with a <script> tag (the site's CSP allows it).
+  const stamp = args.has("--watch") ? `dev build ${new Date().toLocaleTimeString()}` : "";
   const bundle = (await res.outputs[0].text()).replace(/^\/\/ ==UserScript==[\s\S]*?==\/UserScript==\n/, "");
   const wrapped = `${header}(function () {
   function main() {
+    // Two installed copies (say, one from GitHub and one from the dev server)
+    // would hook the emulator twice and fight; the first one to run wins.
+    if (window.__mcplusLoaded) {
+      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (${pkg.version}" + (${JSON.stringify(stamp)} ? ", " + ${JSON.stringify(stamp)} : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
+      return;
+    }
+    window.__mcplusLoaded = "${pkg.version}" + (${JSON.stringify(stamp)} ? ", " + ${JSON.stringify(stamp)} : "");
 ${bundle}
   }
   var sandboxed =

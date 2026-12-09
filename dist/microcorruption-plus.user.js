@@ -12,6 +12,13 @@
 // ==/UserScript==
 (function () {
   function main() {
+    // Two installed copies (say, one from GitHub and one from the dev server)
+    // would hook the emulator twice and fight; the first one to run wins.
+    if (window.__mcplusLoaded) {
+      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.3.0" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
+      return;
+    }
+    window.__mcplusLoaded = "0.3.0" + ("" ? ", " + "" : "");
 (() => {
 
   // src/emu.ts
