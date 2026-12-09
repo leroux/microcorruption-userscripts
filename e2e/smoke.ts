@@ -137,46 +137,31 @@ const fit = await page.evaluate(() => ({
 }));
 check("3-column layout fits without page scrolling", fit.grid === "grid" && fit.scroll <= 2, fit);
 
-// ---- names and comments
+// ---- comments
 {
   await page.evaluate(() => localStorage.removeItem("mcplus.notes.Novosibirsk"));
-  const row = (a: string) => page.evaluate((a) => document.querySelector(`#insn${a} pre`)?.textContent ?? "", a);
-  const arrowsBefore = await page.evaluate(() => document.querySelectorAll("#asmbox > svg path.br").length);
-  await d.cmd("name 2400 password");
-  await d.cmd("name 45c6 my_printf");
+  const comment = (a: string) => page.evaluate((a) => document.querySelector(`#insn${a} pre`)?.getAttribute("data-mcplus-comment"), a);
   await d.cmd("comment 4458 load the buffer");
-  check("name command renames operands", (await row("4458")).endsWith("mov\t#password, r15"), await row("4458"));
-  check("renamed function shows at call sites", (await row("4444")).endsWith("call\t#my_printf"), await row("4444"));
-  check(
-    "comment shown on its row",
-    (await page.evaluate(() => document.querySelector("#insn4458 pre")?.getAttribute("data-mcplus-comment"))) === "load the buffer",
-  );
-  check("branch arrows unaffected by renames", (await page.evaluate(() => document.querySelectorAll("#asmbox > svg path.br").length)) === arrowsBefore);
-  // Alt+N over a stack operand names a local of that function only
+  check("comment command shows on its row", (await comment("4458")) === "load the buffer");
   const at = await page.evaluate(() => {
-    const pre = document.querySelector("#insn44b8 pre")!;
-    pre.scrollIntoView({ block: "center" });
-    const i = pre.textContent!.indexOf("-0x4");
-    const r = document.createRange();
-    r.setStart(pre.firstChild!, i + 1);
-    r.setEnd(pre.firstChild!, i + 2);
-    const b = r.getBoundingClientRect();
-    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    const row = document.querySelector("#insn44b8")!;
+    row.scrollIntoView({ block: "center" });
+    const b = row.getBoundingClientRect();
+    return { x: b.x + 120, y: b.y + b.height / 2 };
   });
   await page.mouse.move(at.x, at.y);
-  d.answer("unlock_flag");
-  await page.keyboard.press("Alt+KeyN");
+  d.answer("clear the flag");
+  await page.keyboard.press("Alt+Semicolon");
   await page.waitForTimeout(300);
-  check("Alt+N names a stack variable", (await row("44b8")).endsWith("unlock_flag(r4)"), await row("44b8"));
-  check("…only in its own function", (await row("457c")).includes("-0x4(r4)"), await row("457c"));
+  check("Alt+; comments the hovered instruction", (await comment("44b8")) === "clear the flag");
   await page.mouse.click(at.x, at.y, { button: "right" });
   const menu = await page.locator(".mcplus-menu button").allInnerTexts();
-  check("right-click menu offers rename and comment", menu.some((t) => t.startsWith("Rename")) && menu.some((t) => t.startsWith("Comment")), menu);
+  check("right-click menu offers edit/remove comment", menu.some((t) => t.startsWith("Edit comment")) && menu.includes("Remove comment"), menu);
   await page.keyboard.press("Escape");
   await page.reload();
   await page.waitForSelector("#insndecoded");
   await page.waitForTimeout(800);
-  check("names persist across reload", (await row("4458")).includes("#password"), await row("4458"));
+  check("comments persist across reload", (await comment("4458")) === "load the buffer");
   await page.evaluate(() => localStorage.removeItem("mcplus.notes.Novosibirsk"));
 }
 

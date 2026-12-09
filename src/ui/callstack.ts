@@ -1,7 +1,6 @@
 import { locate, parseListing, symbolize, viewFrames, type FrameView, type Listing } from "../frames";
 import type { Session } from "../session";
 import { OURS, h } from "./dom";
-import { origText } from "./notes-ui";
 import { REG_NAMES, forEachVisibleByte, hex4, setHighlight } from "./features";
 
 /** Reads the disassembly listing from the page (cached until it changes). */
@@ -17,8 +16,8 @@ export class ListingReader {
     if (key !== this.key) {
       this.key = key;
       this.listing = parseListing(
-        [...rows].map((r) => origText(r)),
-        [...box.querySelectorAll(".insnlabel pre")].map((r) => origText(r)),
+        [...rows].map((r) => r.textContent ?? ""),
+        [...box.querySelectorAll(".insnlabel pre")].map((r) => r.textContent ?? ""),
       );
     }
     return this.listing;

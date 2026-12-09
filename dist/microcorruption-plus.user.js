@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microcorruption+
 // @namespace    https://github.com/leroux/microcorruption-userscripts
-// @version      0.4.0
+// @version      0.4.1
 // @description  Debugger upgrades for microcorruption.com: execution history / time travel, change highlighting, and more.
 // @match        https://microcorruption.com/*
 // @run-at       document-start
@@ -15,10 +15,10 @@
     // Two installed copies (say, one from GitHub and one from the dev server)
     // would hook the emulator twice and fight; the first one to run wins.
     if (window.__mcplusLoaded) {
-      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.4.0" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
+      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.4.1" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
       return;
     }
-    window.__mcplusLoaded = "0.4.0" + ("" ? ", " + "" : "");
+    window.__mcplusLoaded = "0.4.1" + ("" ? ", " + "" : "");
 (() => {
 
   // src/emu.ts
@@ -159,6 +159,68 @@
     return { raw };
   }
 
+  // src/notes.ts
+  var hex4 = (n) => (n & 65535).toString(16).padStart(4, "0");
+  function notesKey(pathname) {
+    const level = pathname.split("/").filter(Boolean).pop() ?? "default";
+    return `mcplus.notes.${level}`;
+  }
+  var strings = (o) => Object.fromEntries(Object.entries(o && typeof o === "object" ? o : {}).filter(([, v]) => typeof v === "string"));
+
+  class Notes {
+    key;
+    store;
+    data = { comments: {} };
+    subs = new Set;
+    constructor(key, store) {
+      this.key = key;
+      this.store = store;
+      try {
+        const raw = store?.getItem(key);
+        if (raw)
+          this.data = { comments: strings(JSON.parse(raw).comments) };
+      } catch {}
+    }
+    comment(addr) {
+      return this.data.comments[hex4(addr)];
+    }
+    setComment(addr, text) {
+      text = text.replace(/\s+/g, " ").trim();
+      if (text)
+        this.data.comments[hex4(addr)] = text;
+      else
+        delete this.data.comments[hex4(addr)];
+      this.changed();
+    }
+    get empty() {
+      return !Object.keys(this.data.comments).length;
+    }
+    export() {
+      return JSON.stringify(this.data);
+    }
+    import(json) {
+      const d = JSON.parse(json);
+      if (!d || typeof d !== "object")
+        throw new Error("not a notes object");
+      this.data = { comments: strings(d.comments) };
+      this.changed();
+    }
+    subscribe(fn) {
+      this.subs.add(fn);
+      return () => this.subs.delete(fn);
+    }
+    changed() {
+      try {
+        if (this.empty)
+          this.store?.removeItem(this.key);
+        else
+          this.store?.setItem(this.key, this.export());
+      } catch {}
+      for (const f of this.subs)
+        f();
+    }
+  }
+
   // src/frames.ts
   var ROW = /^([0-9a-f]{4}):\s{2}((?:[0-9a-f]{4} ?){1,3})\s+([a-z]+(?:\.[bw])?)/i;
   function parseListing(rows, labelRows) {
@@ -201,16 +263,6 @@
       return addr.toString(16).padStart(4, "0");
     const off = addr - best.addr;
     return off ? `${best.name}+0x${off.toString(16)}` : best.name;
-  }
-  function functionAt(l, addr) {
-    let best;
-    for (const lab of l.labels) {
-      if (lab.addr <= addr)
-        best = lab;
-      else
-        break;
-    }
-    return best;
   }
   function callBefore(l, retAddr) {
     for (const back of [4, 2, 6]) {
@@ -284,233 +336,6 @@
   function locate(views, addr) {
     const f = views.find((v) => addr >= v.lo && addr < v.hi);
     return f ? { frame: f, offset: addr - f.lo } : undefined;
-  }
-
-  // src/notes.ts
-  var hex4 = (n) => (n & 65535).toString(16).padStart(4, "0");
-  var NAME_RE = /^[A-Za-z_.$?@][\w.$?@]*$/;
-  var RESERVED = /^(r1[0-5]|r[0-9]|pc|sp|sr|cg|0x[0-9a-f]*|\d.*)$/i;
-  var empty = () => ({ names: {}, locals: {}, comments: {} });
-  function notesKey(pathname) {
-    const level = pathname.split("/").filter(Boolean).pop() ?? "default";
-    return `mcplus.notes.${level}`;
-  }
-
-  class Notes {
-    key;
-    store;
-    data = empty();
-    version = 0;
-    subs = new Set;
-    constructor(key, store) {
-      this.key = key;
-      this.store = store;
-      try {
-        const raw = store?.getItem(key);
-        if (raw)
-          this.data = { ...empty(), ...JSON.parse(raw) };
-      } catch {
-        this.data = empty();
-      }
-    }
-    name(addr) {
-      return this.data.names[hex4(addr)];
-    }
-    local(fn, operand) {
-      return this.data.locals[`${hex4(fn)}:${operand.toLowerCase()}`];
-    }
-    comment(addr) {
-      return this.data.comments[hex4(addr)];
-    }
-    nameOf(t) {
-      return t.kind === "addr" ? this.name(t.addr) : this.local(t.fn, t.operand);
-    }
-    addrOf(name) {
-      for (const [k, v] of Object.entries(this.data.names))
-        if (v === name)
-          return parseInt(k, 16);
-      return;
-    }
-    rename(t, name) {
-      name = name.trim();
-      if (name) {
-        if (!NAME_RE.test(name) || RESERVED.test(name))
-          throw new Error(`"${name}" isn't a valid name (letters, digits, _ . $; not a register or number)`);
-        if (t.kind === "addr") {
-          const other = this.addrOf(name);
-          if (other !== undefined && other !== t.addr)
-            throw new Error(`"${name}" already names ${hex4(other)}`);
-        }
-      }
-      const [map, k] = t.kind === "addr" ? [this.data.names, hex4(t.addr)] : [this.data.locals, `${hex4(t.fn)}:${t.operand.toLowerCase()}`];
-      if (name)
-        map[k] = name;
-      else
-        delete map[k];
-      this.changed();
-    }
-    setComment(addr, text) {
-      text = text.replace(/\s+/g, " ").trim();
-      if (text)
-        this.data.comments[hex4(addr)] = text;
-      else
-        delete this.data.comments[hex4(addr)];
-      this.changed();
-    }
-    describe(addr, range = 256) {
-      let best = -1;
-      for (const k of Object.keys(this.data.names)) {
-        const a = parseInt(k, 16);
-        if (a <= addr && addr - a < range && a > best)
-          best = a;
-      }
-      if (best < 0)
-        return;
-      const n = this.data.names[hex4(best)];
-      return addr === best ? n : `${n}+0x${(addr - best).toString(16)}`;
-    }
-    get empty() {
-      const d = this.data;
-      return !Object.keys(d.names).length && !Object.keys(d.locals).length && !Object.keys(d.comments).length;
-    }
-    export() {
-      return JSON.stringify(this.data);
-    }
-    import(json) {
-      const d = JSON.parse(json);
-      if (!d || typeof d !== "object")
-        throw new Error("not a notes object");
-      const pick = (o) => Object.fromEntries(Object.entries(o && typeof o === "object" ? o : {}).filter(([, v]) => typeof v === "string"));
-      this.data = { names: pick(d.names), locals: pick(d.locals), comments: pick(d.comments) };
-      this.changed();
-    }
-    subscribe(fn) {
-      this.subs.add(fn);
-      return () => this.subs.delete(fn);
-    }
-    changed() {
-      this.version++;
-      try {
-        if (this.empty)
-          this.store?.removeItem(this.key);
-        else
-          this.store?.setItem(this.key, this.export());
-      } catch {}
-      for (const f of this.subs)
-        f();
-    }
-  }
-  function renameSym(inner, ctx) {
-    const m = /^([^+\s]+)(\+0x[0-9a-f]+)?$/i.exec(inner);
-    if (!m)
-      return inner;
-    const lab = ctx.listing.labels.find((l) => l.name === m[1]);
-    const n = lab && ctx.notes.name(lab.addr);
-    return n ? n + (m[2] ?? "") : inner;
-  }
-  var OPS = new RegExp([
-    "#(-?0x[0-9a-f]+)((?: <[^>]*>)?)",
-    "&(0x[0-9a-f]+)",
-    "\\$([+-])0x([0-9a-f]+)((?: <[^>]*>)?)",
-    "(-?0x[0-9a-f]+)\\((r1[0-5]|r[0-9]|sp|pc|sr)\\)",
-    "<([^>]*)>"
-  ].join("|"), "gi");
-  function annotateInsn(insn, addr, ctx) {
-    const m = /^(\s*[a-z]+(?:\.[bw])?\s*)/i.exec(insn);
-    if (!m)
-      return { text: insn, spans: [] };
-    const spans = [];
-    let out = m[1];
-    const ops = insn.slice(m[1].length);
-    const fn = functionAt(ctx.listing, addr)?.addr;
-    let last = 0;
-    OPS.lastIndex = 0;
-    for (let g;g = OPS.exec(ops); ) {
-      out += ops.slice(last, g.index);
-      last = g.index + g[0].length;
-      let text = g[0];
-      let target;
-      let name;
-      if (g[1] !== undefined) {
-        const v = parseInt(g[1], 16) & 65535;
-        target = { kind: "addr", addr: v };
-        name = ctx.notes.name(v);
-        text = name ? `#${name}` : g[2] ? `#${g[1]} <${renameSym(g[2].slice(2, -1), ctx)}>` : g[0];
-      } else if (g[3] !== undefined) {
-        const v = parseInt(g[3], 16);
-        target = { kind: "addr", addr: v };
-        name = ctx.notes.name(v);
-        if (name)
-          text = `&${name}`;
-      } else if (g[4] !== undefined) {
-        const to = addr + parseInt(g[5], 16) * (g[4] === "-" ? -1 : 1) & 65535;
-        target = { kind: "addr", addr: to };
-        name = ctx.notes.name(to);
-        const sym = name ?? (g[6] ? renameSym(g[6].slice(2, -1), ctx) : "");
-        text = `$${g[4]}0x${g[5]}` + (sym ? ` <${sym}>` : "");
-      } else if (g[7] !== undefined) {
-        const off = parseInt(g[7], 16);
-        const reg = g[8].toLowerCase();
-        if (reg === "sp" || reg === "r4") {
-          if (fn !== undefined)
-            target = { kind: "local", fn, operand: `${g[7]}(${reg})`.toLowerCase() };
-        } else if (Math.abs(off) >= 256)
-          target = { kind: "addr", addr: off & 65535 };
-        name = target && ctx.notes.nameOf(target);
-        if (name)
-          text = `${name}(${g[8]})`;
-      } else if (g[9] !== undefined) {
-        text = `<${renameSym(g[9], ctx)}>`;
-      }
-      if (target)
-        spans.push({ start: out.length, end: out.length + text.length, target, named: !!name });
-      out += text;
-    }
-    out += ops.slice(last);
-    return { text: out, spans };
-  }
-  function annotateRow(line, ctx) {
-    let m = /^([0-9a-f]{4}) <([^>]*)>\s*$/i.exec(line);
-    if (m) {
-      const addr = parseInt(m[1], 16);
-      const name = ctx.notes.name(addr);
-      const text = name ? `${m[1]} <${name}>` : line;
-      return { text, spans: [{ start: 0, end: text.length, target: { kind: "addr", addr }, named: !!name }], addr, label: true };
-    }
-    m = /^([0-9a-f]{4}):\s+/i.exec(line);
-    if (!m)
-      return { text: line, spans: [] };
-    const addr = parseInt(m[1], 16);
-    const self = { start: 0, end: 0, target: { kind: "addr", addr }, named: !!ctx.notes.name(addr) };
-    if (m[0].length !== 7 || line.length <= 22 || !/^((?:[0-9a-f]{4} ?){1,3})/i.test(line.slice(7, 22))) {
-      self.end = line.length;
-      return { text: line, spans: [self], addr };
-    }
-    const r = annotateInsn(line.slice(22), addr, ctx);
-    const text = line.slice(0, 22) + r.text;
-    self.end = text.length;
-    return { text, spans: [...r.spans.map((s) => ({ ...s, start: s.start + 22, end: s.end + 22 })), self], addr };
-  }
-  function spanAt(spans, at) {
-    let best;
-    for (const s of spans)
-      if (s.start <= at && at < s.end && (!best || s.end - s.start < best.end - best.start))
-        best = s;
-    return best;
-  }
-  function renamedListing(l, notes) {
-    if (!Object.keys(notes.data.names).length)
-      return l;
-    return { ...l, labels: l.labels.map((lab) => ({ ...lab, name: notes.name(lab.addr) ?? lab.name })) };
-  }
-  function describeTarget(t, ctx) {
-    if (t.kind === "local") {
-      const f = ctx.listing.labels.find((l) => l.addr === t.fn);
-      const fname = ctx.notes.name(t.fn) ?? f?.name ?? hex4(t.fn);
-      return `${t.operand} in ${fname}`;
-    }
-    const lab = ctx.listing.labels.find((l) => l.addr === t.addr);
-    return lab ? `${hex4(t.addr)} <${lab.name}>` : hex4(t.addr);
   }
 
   // src/diff.ts
@@ -1156,342 +981,6 @@
     };
   }
 
-  // src/ui/notes-ui.ts
-  var rows = new WeakMap;
-  var hex42 = (n) => (n & 65535).toString(16).padStart(4, "0");
-  function origText(el) {
-    const cur = el.textContent ?? "";
-    const s = rows.get(el);
-    return s && s.shown === cur ? s.orig : cur;
-  }
-  function setText(el, text) {
-    const n = el.firstChild;
-    if (n && n.nodeType === Node.TEXT_NODE && !n.nextSibling)
-      n.nodeValue = text;
-    else
-      el.textContent = text;
-  }
-  function setAttr(el, name, v) {
-    if (v) {
-      if (el.getAttribute(name) !== v)
-        el.setAttribute(name, v);
-    } else if (el.hasAttribute(name))
-      el.removeAttribute(name);
-  }
-  function applyNotes(ctx, pc) {
-    const named = [];
-    const labelAddrs = new Set(ctx.listing.labels.map((l) => l.addr));
-    const apply = (el, a, st, comment, label) => {
-      if ((el.textContent ?? "") !== a.text)
-        setText(el, a.text);
-      rows.set(el, { ...st, shown: a.text, spans: a.spans });
-      setAttr(el, "data-mcplus-comment", comment);
-      setAttr(el, "title", comment && `; ${comment}`);
-      setAttr(el, "data-mcplus-label", label);
-      for (const s of a.spans) {
-        if (!s.named || s.start === 0 && s.end === a.text.length && !st.label)
-          continue;
-        const r = textRange(el, s.start, s.end);
-        if (r)
-          named.push(r);
-      }
-    };
-    const box = document.getElementById("asmbox");
-    if (box) {
-      for (const pre of box.querySelectorAll("pre")) {
-        if (isOurs(pre))
-          continue;
-        const orig = origText(pre);
-        const a = annotateRow(orig, ctx);
-        const insn = a.addr !== undefined && !a.label;
-        apply(pre, a, { orig, addr: a.addr, label: a.label }, insn ? ctx.notes.comment(a.addr) : undefined, insn && !labelAddrs.has(a.addr) ? ctx.notes.name(a.addr) : undefined);
-      }
-    }
-    const cur = document.getElementById("insndecoded");
-    if (cur && pc !== undefined) {
-      const orig = origText(cur);
-      apply(cur, annotateInsn(orig, pc, ctx), { orig, addr: pc }, ctx.notes.comment(pc));
-    }
-    return named;
-  }
-  function namedMemoryRanges(notes) {
-    const out = [];
-    if (!Object.keys(notes.data.names).length)
-      return out;
-    for (const pre of document.querySelectorAll("#memorybox pre")) {
-      const text = pre.textContent ?? "";
-      const cols = memColumns(text);
-      if (!cols)
-        continue;
-      const base = parseInt(text.slice(0, 4), 16);
-      const here = [];
-      for (let b = 0;b < 16; b++) {
-        const n = notes.name(base + b);
-        if (!n)
-          continue;
-        here.push(`${hex42(base + b)} ${n}`);
-        for (const [s, e] of [cols.hex(b), cols.ascii(b)]) {
-          const r = textRange(pre, s, e);
-          if (r)
-            out.push(r);
-        }
-      }
-      setAttr(pre, "title", here.join(`
-`) || undefined);
-    }
-    return out;
-  }
-  function caretAt(x, y) {
-    const d = document;
-    if (d.caretPositionFromPoint) {
-      const p = d.caretPositionFromPoint(x, y);
-      return p ? { node: p.offsetNode, offset: p.offset } : null;
-    }
-    if (d.caretRangeFromPoint) {
-      const r = d.caretRangeFromPoint(x, y);
-      return r ? { node: r.startContainer, offset: r.startOffset } : null;
-    }
-    return null;
-  }
-  function hitAt(x, y) {
-    const under = document.elementFromPoint(x, y);
-    const el = under?.closest("#asmbox pre, #insndecoded, #memorybox pre");
-    if (!el || isOurs(el))
-      return null;
-    const c = caretAt(x, y);
-    const off = c && el.contains(c.node) ? c.offset : -1;
-    if (el.closest("#memorybox")) {
-      const text = el.textContent ?? "";
-      const cols = memColumns(text);
-      if (!cols || off < 0)
-        return null;
-      const base = parseInt(text.slice(0, 4), 16);
-      for (let b = 0;b < 16; b++) {
-        for (const [s, e] of [cols.hex(b), cols.ascii(b)]) {
-          if (off >= s && off < e)
-            return { where: "mem", target: { kind: "addr", addr: base + b & 65535 } };
-        }
-      }
-      return null;
-    }
-    const st = rows.get(el);
-    if (!st || st.shown !== el.textContent)
-      return null;
-    const where = el.id === "insndecoded" ? "insn" : "asm";
-    const span = off >= 0 ? spanAt(st.spans, off) : undefined;
-    const target = span?.target ?? (st.addr !== undefined ? { kind: "addr", addr: st.addr } : undefined);
-    return { where, target, addr: st.label ? undefined : st.addr };
-  }
-  function promptRename(t, ui) {
-    const ctx = ui.ctx();
-    const base = `Name for ${describeTarget(t, ctx)} (empty to remove):`;
-    let msg = base;
-    for (;; ) {
-      const v = window.prompt(msg, ctx.notes.nameOf(t) ?? "");
-      if (v === null)
-        return;
-      try {
-        ctx.notes.rename(t, v);
-        return;
-      } catch (e) {
-        msg = `${e.message}
-
-${base}`;
-      }
-    }
-  }
-  function promptComment(addr, ui) {
-    const ctx = ui.ctx();
-    const v = window.prompt(`Comment for ${describeTarget({ kind: "addr", addr }, ctx)} (empty to remove):`, ctx.notes.comment(addr) ?? "");
-    if (v !== null)
-      ctx.notes.setComment(addr, v);
-  }
-  var menu = null;
-  function closeMenu() {
-    menu?.remove();
-    menu = null;
-  }
-  function showMenu(x, y, hit, ui) {
-    closeMenu();
-    const ctx = ui.ctx();
-    const items = [];
-    const t = hit.target;
-    if (t) {
-      const named = ctx.notes.nameOf(t);
-      items.push([`${named ? "Rename" : "Name"} ${describeTarget(t, ctx)}…   Alt+N`, () => promptRename(t, ui)]);
-      if (named)
-        items.push([`Remove name "${named}"`, () => ctx.notes.rename(t, "")]);
-    }
-    if (hit.addr !== undefined) {
-      const a = hit.addr;
-      const c = ctx.notes.comment(a);
-      items.push([`${c ? "Edit comment" : "Comment"} at ${hex42(a)}…   Alt+;`, () => promptComment(a, ui)]);
-      if (c)
-        items.push(["Remove comment", () => ctx.notes.setComment(a, "")]);
-    }
-    if (!items.length)
-      return;
-    menu = h("div", { class: "mcplus-menu", role: "menu", [OURS]: "" });
-    for (const [label, fn] of items) {
-      menu.append(h("button", {
-        role: "menuitem",
-        onclick: (ev) => {
-          ev.stopPropagation();
-          closeMenu();
-          fn();
-        }
-      }, label));
-    }
-    document.body.append(menu);
-    const r = menu.getBoundingClientRect();
-    menu.style.left = `${Math.min(x, innerWidth - r.width - 4)}px`;
-    menu.style.top = `${Math.min(y, innerHeight - r.height - 4)}px`;
-    menu.firstElementChild?.focus();
-  }
-  var editable = (t) => t instanceof HTMLElement && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName));
-  function installNotesUi(ui) {
-    let mx = -1;
-    let my = -1;
-    document.addEventListener("mousemove", (e) => {
-      mx = e.clientX;
-      my = e.clientY;
-    }, { passive: true });
-    window.addEventListener("keydown", (ev) => {
-      if (ev.key === "Escape" && menu) {
-        closeMenu();
-        return;
-      }
-      if (ev.ctrlKey || ev.metaKey)
-        return;
-      if (!ev.altKey && editable(ev.target))
-        return;
-      const comment = ev.code === "Semicolon";
-      if (ev.code !== "KeyN" && !comment)
-        return;
-      const hit = mx >= 0 ? hitAt(mx, my) : null;
-      if (!hit)
-        return;
-      if (comment ? hit.addr === undefined : !hit.target)
-        return;
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      if (comment)
-        promptComment(hit.addr, ui);
-      else
-        promptRename(hit.target, ui);
-    }, true);
-    document.addEventListener("contextmenu", (ev) => {
-      if (ev.shiftKey)
-        return;
-      const hit = hitAt(ev.clientX, ev.clientY);
-      if (!hit)
-        return;
-      ev.preventDefault();
-      showMenu(ev.clientX, ev.clientY, hit, ui);
-    });
-    document.addEventListener("mousedown", (ev) => {
-      if (menu && !menu.contains(ev.target))
-        closeMenu();
-    });
-    window.addEventListener("blur", closeMenu);
-    document.addEventListener("scroll", closeMenu, true);
-    installCommands(ui);
-  }
-  function parseWhere(s, ctx) {
-    const loc = /^([^:]+):(-?0x[0-9a-f]+\((?:sp|r4)\))$/i.exec(s);
-    if (loc) {
-      const fn = parseWhere(loc[1], ctx);
-      if (!fn || fn.kind !== "addr")
-        return null;
-      return { kind: "local", fn: fn.addr, operand: loc[2].toLowerCase() };
-    }
-    const byName = ctx.notes.addrOf(s) ?? ctx.listing.labels.find((l) => l.name === s)?.addr;
-    if (byName !== undefined)
-      return { kind: "addr", addr: byName };
-    if (/^(0x)?[0-9a-f]{1,4}$/i.test(s))
-      return { kind: "addr", addr: parseInt(s.replace(/^0x/i, ""), 16) };
-    for (const [k, v] of Object.entries(ctx.notes.data.locals)) {
-      if (v === s) {
-        const [fn, operand] = k.split(":");
-        return { kind: "local", fn: parseInt(fn, 16), operand };
-      }
-    }
-    return null;
-  }
-  function runCommand(line, ctx) {
-    const m = /^\s*(name|rename|comment|notes)\b\s*(.*)$/i.exec(line);
-    if (!m)
-      return null;
-    const cmd = m[1].toLowerCase();
-    const rest = m[2].trim();
-    const notes = ctx.notes;
-    try {
-      if (cmd === "notes") {
-        const sub = rest.split(/\s+/)[0]?.toLowerCase() ?? "";
-        if (sub === "export")
-          return notes.export();
-        if (sub === "import") {
-          notes.import(rest.slice(6).trim());
-          return "   Notes imported.";
-        }
-        if (sub === "clear") {
-          if (!window.confirm("Remove all names and comments for this level?"))
-            return "   Cancelled.";
-          notes.import("{}");
-          return "   Notes cleared.";
-        }
-        if (notes.empty)
-          return "   No names or comments yet. Hover the listing and press Alt+N (name) or Alt+; (comment), or right-click.";
-        const lines = [];
-        for (const [k, v] of Object.entries(notes.data.names).sort())
-          lines.push(`   ${k}  ${v}`);
-        for (const [k, v] of Object.entries(notes.data.locals).sort()) {
-          const [fn, op] = k.split(":");
-          lines.push(`   ${describeTarget({ kind: "local", fn: parseInt(fn, 16), operand: op }, ctx)}  ${v}`);
-        }
-        for (const [k, v] of Object.entries(notes.data.comments).sort())
-          lines.push(`   ${k}  ; ${v}`);
-        return lines.join(`
-`);
-      }
-      const [where, ...words] = rest.split(/\s+/);
-      if (!where) {
-        return cmd === "comment" ? "   Usage: comment <addr|name> [text]   (no text removes it)" : "   Usage: name <addr|name|fn:-0x4(r4)> [new_name]   (no new name removes it)";
-      }
-      const t = parseWhere(where, ctx);
-      if (!t)
-        return `   Don't know "${where}". Use a hex address, a name, or function:-0x4(r4).`;
-      if (cmd === "comment") {
-        if (t.kind !== "addr")
-          return "   Comments go on addresses, not stack variables.";
-        notes.setComment(t.addr, words.join(" "));
-        return words.length ? `   Commented ${hex42(t.addr)}.` : `   Removed comment at ${hex42(t.addr)}.`;
-      }
-      const desc = describeTarget(t, ctx);
-      notes.rename(t, words[0] ?? "");
-      return words[0] ? `   Named ${desc} "${words[0]}".` : `   Removed name of ${desc}.`;
-    } catch (e) {
-      return `   ${e.message}`;
-    }
-  }
-  function installCommands(ui) {
-    window.addEventListener("keydown", (ev) => {
-      if (ev.key !== "Enter")
-        return;
-      const input = ev.target;
-      if (!input?.closest?.(".textentrywrap"))
-        return;
-      const reply = runCommand(input.value, ui.ctx());
-      if (reply === null)
-        return;
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      ui.print(`> ${input.value.trim()}
-${reply}`);
-      setInputValue(input, "");
-    }, true);
-  }
-
   // src/ui/styles.ts
   var SYNTAX = {
     addr: "#7f8c99",
@@ -1525,13 +1014,10 @@ ${Object.entries(SYNTAX).map(([k, c]) => `::highlight(mc-${k}) { color: ${c}; }`
 ::highlight(mc-retslot) { color: #3ddc84; text-decoration: underline 1px #3ddc84; }
 ::highlight(mc-retbad) { background-color: rgba(255, 50, 50, 0.75); color: #fff; }
 
-/* user names and comments */
-::highlight(mc-name) { color: #ffe08a; text-decoration: underline dotted 1px rgba(255, 224, 138, 0.6); }
-::highlight(mc-name-mem) { text-decoration: underline 1px #ffe08a; }
+/* user comments */
 #asmbox pre[data-mcplus-comment]::after, #insndecoded[data-mcplus-comment]::after {
   content: "  ; " attr(data-mcplus-comment); color: #8fbf7f; font-style: italic; white-space: pre;
 }
-#asmbox pre[data-mcplus-label]::before { content: attr(data-mcplus-label) ":A"; color: ${SYNTAX.label}; white-space: pre; }
 .mcplus-menu {
   position: fixed; z-index: 10000; display: flex; flex-direction: column; min-width: 200px; padding: 3px;
   background: #1d2630; border: 1px solid #4a5a6a; border-radius: 4px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
@@ -1647,7 +1133,7 @@ ${Object.entries(SYNTAX).map(([k, c]) => `::highlight(mc-${k}) { color: ${c}; }`
       }
     }
   }
-  var hex43 = (n) => n.toString(16).padStart(4, "0");
+  var hex42 = (n) => n.toString(16).padStart(4, "0");
   var REG_NAMES = ["pc", "sp", "sr", "cg", ...Array.from({ length: 12 }, (_, i) => `r${i + 4}`)];
   var regId = (i) => i < 4 ? `r${i}` : `r${String(i).padStart(2, "0")}`;
   function refreshSyntax() {
@@ -1701,12 +1187,12 @@ ${Object.entries(SYNTAX).map(([k, c]) => `::highlight(mc-${k}) { color: ${c}; }`
       let when = "";
       for (let j = h.cursor, n = 0;j > 0 && n < 5000; j--, n++) {
         if (h.entries[j].changedRegs.includes(i)) {
-          when = `last changed at #${h.entries[j].seq} (${hex43(h.entries[j - 1].regs[i])} → ${hex43(h.entries[j].regs[i])})`;
+          when = `last changed at #${h.entries[j].seq} (${hex42(h.entries[j - 1].regs[i])} → ${hex42(h.entries[j].regs[i])})`;
           break;
         }
       }
       const note = regNote(i, cur.regs[i]);
-      const title = `${REG_NAMES[i]} = ${hex43(cur.regs[i])}` + (prev ? `, before this step ${hex43(prev.regs[i])}` : "") + (when ? `
+      const title = `${REG_NAMES[i]} = ${hex42(cur.regs[i])}` + (prev ? `, before this step ${hex42(prev.regs[i])}` : "") + (when ? `
 ${when}` : "") + (note ? `
 ${note}` : "");
       if (el.title !== title)
@@ -1742,14 +1228,14 @@ ${note}` : "");
     const cur = session.history.current;
     const pc = cur?.regs[0] ?? -1;
     const sr = cur?.regs[2] ?? 0;
-    const key = rows.length + ":" + pc + ":" + sr + ":" + box.scrollHeight + ":" + rows.map((r) => origText(r.querySelector("pre") ?? r)).join("|").length;
+    const key = rows.length + ":" + pc + ":" + sr + ":" + box.scrollHeight + ":" + rows.map((r) => r.textContent).join("|").length;
     let svg = box.querySelector(`:scope > svg[${OURS}]`);
     if (svg && key === arrowsKey)
       return;
     arrowsKey = key;
     const index = new Map;
     rows.forEach((r, i) => index.set(parseInt(r.id.slice(4), 16), i));
-    const branches = rows.map((r, i) => ({ i, b: parseBranch(origText(r.querySelector("pre") ?? r)) })).filter((x) => !!x.b && index.has(x.b.to) && index.get(x.b.to) !== x.i);
+    const branches = rows.map((r, i) => ({ i, b: parseBranch(r.textContent ?? "") })).filter((x) => !!x.b && index.has(x.b.to) && index.get(x.b.to) !== x.i);
     const lanes = assignLanes(branches.map((x) => ({ a: x.i, b: index.get(x.b.to) }))).map((l) => Math.min(l, MAX_LANES - 1));
     const used = branches.length ? Math.max(...lanes) + 1 : 0;
     const gutter = used ? used * LANE + 10 : 0;
@@ -1797,7 +1283,7 @@ ${note}` : "");
       const key = rows.length + ":" + (box.textContent?.length ?? 0);
       if (key !== this.key) {
         this.key = key;
-        this.listing = parseListing([...rows].map((r) => origText(r)), [...box.querySelectorAll(".insnlabel pre")].map((r) => origText(r)));
+        this.listing = parseListing([...rows].map((r) => r.textContent ?? ""), [...box.querySelectorAll(".insnlabel pre")].map((r) => r.textContent ?? ""));
       }
       return this.listing;
     }
@@ -1855,17 +1341,17 @@ ${note}` : "");
       const exact = views.every((v) => v.exact);
       this.summary.textContent = views.length ? `${views.length} frame${views.length > 1 ? "s" : ""}${exact ? "" : " · ~ = found by scanning"}` : "";
       const rows = views.map((v) => {
-        const range = v.hi > v.lo ? `${hex43(v.lo)}–${hex43(v.hi - 1)} (${v.hi - v.lo} B)` : "empty";
+        const range = v.hi > v.lo ? `${hex42(v.lo)}–${hex42(v.hi - 1)} (${v.hi - v.lo} B)` : "empty";
         const kids = [
           h("span", { class: "d" }, `#${v.depth}`),
           h("span", { class: "fn" }, (v.exact ? "" : "~") + v.fn),
-          h("span", { class: "at" }, `${v.depth === 0 ? "pc" : "at"} ${hex43(v.at)}`),
+          h("span", { class: "at" }, `${v.depth === 0 ? "pc" : "at"} ${hex42(v.at)}`),
           h("span", { class: "rng" }, range)
         ];
         const row = h("div", { class: "mcplus-frame" + (v.clobbered !== undefined ? " bad" : ""), "data-depth": String(v.depth), role: "listitem" }, ...kids);
         if (v.retSlot !== undefined) {
-          const ret = v.clobbered !== undefined ? `⚠ return address at [${hex43(v.retSlot)}] overwritten: ${hex43(v.clobbered)}, was ${hex43(v.retAddr)}` : `returns to ${symbolize(this.session.listing, v.retAddr)} (${hex43(v.retAddr)}) via [${hex43(v.retSlot)}]`;
-          row.title = `${v.exact ? "Seen being called" : "Found by scanning the stack for return addresses"}${v.callSite !== undefined ? `; called from ${hex43(v.callSite)}` : ""}`;
+          const ret = v.clobbered !== undefined ? `⚠ return address at [${hex42(v.retSlot)}] overwritten: ${hex42(v.clobbered)}, was ${hex42(v.retAddr)}` : `returns to ${symbolize(this.session.listing, v.retAddr)} (${hex42(v.retAddr)}) via [${hex42(v.retSlot)}]`;
+          row.title = `${v.exact ? "Seen being called" : "Found by scanning the stack for return addresses"}${v.callSite !== undefined ? `; called from ${hex42(v.callSite)}` : ""}`;
           return [row, h("div", { class: "mcplus-frame-ret" + (v.clobbered !== undefined ? " bad" : "") }, ret)];
         }
         row.title = "Outermost frame";
@@ -1895,7 +1381,7 @@ ${note}` : "");
       const box = document.getElementById("asmbox");
       let row = null;
       for (let a = target;a >= target - 6 && !row; a -= 2)
-        row = document.getElementById(`insn${hex43(a & 65535)}`);
+        row = document.getElementById(`insn${hex42(a & 65535)}`);
       if (box && row)
         box.scrollTop = row.offsetTop - box.clientHeight / 2;
       scrollMemoryTo(this.session, v.lo);
@@ -2023,6 +1509,168 @@ ${note}` : "");
     window.addEventListener("resize", updateTop);
   }
 
+  // src/ui/notes-ui.ts
+  var hex43 = (n) => (n & 65535).toString(16).padStart(4, "0");
+  function setAttr(el, name, v) {
+    if (v) {
+      if (el.getAttribute(name) !== v)
+        el.setAttribute(name, v);
+    } else if (el.hasAttribute(name))
+      el.removeAttribute(name);
+  }
+  var rowAddr = (text) => {
+    const m = /^([0-9a-f]{4}):/i.exec(text);
+    return m ? parseInt(m[1], 16) : undefined;
+  };
+  function applyComments(notes, pc) {
+    const show = (el, addr) => {
+      const c = addr === undefined ? undefined : notes.comment(addr);
+      setAttr(el, "data-mcplus-comment", c);
+      setAttr(el, "title", c && `; ${c}`);
+    };
+    for (const pre of document.querySelectorAll("#asmbox .insn pre"))
+      show(pre, rowAddr(pre.textContent ?? ""));
+    const cur = document.getElementById("insndecoded");
+    if (cur)
+      show(cur, pc);
+  }
+  function addrAt(x, y, pc) {
+    const el = document.elementFromPoint(x, y)?.closest("#asmbox .insn, #insndecoded");
+    if (!el || isOurs(el))
+      return;
+    if (el.id === "insndecoded")
+      return pc;
+    return rowAddr(el.textContent ?? "");
+  }
+  function promptComment(addr, ui) {
+    const notes = ui.notes();
+    const v = window.prompt(`Comment for ${hex43(addr)} (empty to remove):`, notes.comment(addr) ?? "");
+    if (v !== null)
+      notes.setComment(addr, v);
+  }
+  var menu = null;
+  function closeMenu() {
+    menu?.remove();
+    menu = null;
+  }
+  function showMenu(x, y, addr, ui) {
+    closeMenu();
+    const notes = ui.notes();
+    const c = notes.comment(addr);
+    const items = [[`${c ? "Edit comment" : "Comment"} at ${hex43(addr)}…   Alt+;`, () => promptComment(addr, ui)]];
+    if (c)
+      items.push(["Remove comment", () => notes.setComment(addr, "")]);
+    menu = h("div", { class: "mcplus-menu", role: "menu", [OURS]: "" });
+    for (const [label, fn] of items) {
+      menu.append(h("button", {
+        role: "menuitem",
+        onclick: (ev) => {
+          ev.stopPropagation();
+          closeMenu();
+          fn();
+        }
+      }, label));
+    }
+    document.body.append(menu);
+    const r = menu.getBoundingClientRect();
+    menu.style.left = `${Math.min(x, innerWidth - r.width - 4)}px`;
+    menu.style.top = `${Math.min(y, innerHeight - r.height - 4)}px`;
+    menu.firstElementChild?.focus();
+  }
+  var editable = (t) => t instanceof HTMLElement && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName));
+  function installNotesUi(ui) {
+    let mx = -1;
+    let my = -1;
+    document.addEventListener("mousemove", (e) => {
+      mx = e.clientX;
+      my = e.clientY;
+    }, { passive: true });
+    window.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && menu) {
+        closeMenu();
+        return;
+      }
+      if (ev.code !== "Semicolon" || ev.ctrlKey || ev.metaKey)
+        return;
+      if (!ev.altKey && editable(ev.target))
+        return;
+      const addr = mx >= 0 ? addrAt(mx, my, ui.pc()) : undefined;
+      if (addr === undefined)
+        return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      promptComment(addr, ui);
+    }, true);
+    document.addEventListener("contextmenu", (ev) => {
+      if (ev.shiftKey)
+        return;
+      const addr = addrAt(ev.clientX, ev.clientY, ui.pc());
+      if (addr === undefined)
+        return;
+      ev.preventDefault();
+      showMenu(ev.clientX, ev.clientY, addr, ui);
+    });
+    document.addEventListener("mousedown", (ev) => {
+      if (menu && !menu.contains(ev.target))
+        closeMenu();
+    });
+    window.addEventListener("blur", closeMenu);
+    document.addEventListener("scroll", closeMenu, true);
+    installCommands(ui);
+  }
+  function runCommand(line, notes) {
+    const m = /^\s*(comment|notes)\b\s*(.*)$/i.exec(line);
+    if (!m)
+      return null;
+    const rest = m[2].trim();
+    try {
+      if (m[1].toLowerCase() === "notes") {
+        const sub = rest.split(/\s+/)[0]?.toLowerCase() ?? "";
+        if (sub === "export")
+          return notes.export();
+        if (sub === "import") {
+          notes.import(rest.slice(6).trim());
+          return "   Comments imported.";
+        }
+        if (sub === "clear") {
+          if (!window.confirm("Remove all comments for this level?"))
+            return "   Cancelled.";
+          notes.import("{}");
+          return "   Comments cleared.";
+        }
+        if (notes.empty)
+          return "   No comments yet. Hover an instruction and press Alt+; (or right-click it).";
+        return Object.entries(notes.data.comments).sort().map(([k, v]) => `   ${k}  ; ${v}`).join(`
+`);
+      }
+      const [where, ...words] = rest.split(/\s+/);
+      if (!where || !/^(0x)?[0-9a-f]{1,4}$/i.test(where))
+        return "   Usage: comment <hex addr> [text]   (no text removes it)";
+      const addr = parseInt(where.replace(/^0x/i, ""), 16);
+      notes.setComment(addr, words.join(" "));
+      return words.length ? `   Commented ${hex43(addr)}.` : `   Removed comment at ${hex43(addr)}.`;
+    } catch (e) {
+      return `   ${e.message}`;
+    }
+  }
+  function installCommands(ui) {
+    window.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter")
+        return;
+      const input = ev.target;
+      if (!input?.closest?.(".textentrywrap"))
+        return;
+      const reply = runCommand(input.value, ui.notes());
+      if (reply === null)
+        return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      ui.print(`> ${input.value.trim()}
+${reply}`);
+      setInputValue(input, "");
+    }, true);
+  }
+
   // src/ui/panel.ts
   var SWATCH = { last: "#ffbe00", recent: "#5096ff" };
   var ROW_WINDOW = 300;
@@ -2033,24 +1681,24 @@ ${note}` : "");
     const a = e.meta.action;
     if (e.reason === "step" && prev) {
       const insn = String(prev.meta.next ?? "").replace(/^(?:[0-9a-f]{4} ?)+\s+/i, "").replace(/\s+/g, " ");
-      what = `${hex43(prev.regs[0])} ${insn}`;
+      what = `${hex42(prev.regs[0])} ${insn}`;
     } else if (a?.kind === "input") {
       what = `input ${JSON.stringify(String(a.args[0])).slice(0, 24)}`;
     } else {
-      what = `${e.reason} → ${hex43(e.regs[0])}`;
+      what = `${e.reason} → ${hex42(e.regs[0])}`;
     }
-    const regs = e.changedRegs.filter((i) => i !== 0).map((i) => `${REG_NAMES[i]}=${hex43(e.regs[i])}`);
+    const regs = e.changedRegs.filter((i) => i !== 0).map((i) => `${REG_NAMES[i]}=${hex42(e.regs[i])}`);
     const n = e.memDiff.addrs.length;
     if (n) {
       const first = e.memDiff.addrs[0];
-      regs.push(n === 1 ? `[${hex43(first)}]` : `[${hex43(first)}…]×${n}`);
+      regs.push(n === 1 ? `[${hex42(first)}]` : `[${hex42(first)}…]×${n}`);
     }
     if (e.meta.badReturn)
-      regs.push(`⚠ ret to ${hex43(e.meta.badReturn.actual)}, expected ${hex43(e.meta.badReturn.expected)}`);
+      regs.push(`⚠ ret to ${hex42(e.meta.badReturn.actual)}, expected ${hex42(e.meta.badReturn.expected)}`);
     const title = [
       `#${e.seq} ${e.reason}, cycles ${e.meta.steps ?? "?"}`,
       `next: ${e.meta.next ?? "?"}`,
-      REG_NAMES.map((r, i) => `${r} ${hex43(e.regs[i])}`).join("  ")
+      REG_NAMES.map((r, i) => `${r} ${hex42(e.regs[i])}`).join("  ")
     ].join(`
 `);
     return { what, chg: regs.join(" "), title };
@@ -2274,8 +1922,6 @@ ${note}` : "");
     }
     return n;
   }
-  var rawListing = EMPTY_LISTING;
-  var notesCtx = () => ({ notes: notesHere(), listing: rawListing });
   window.mcplus.notes = notesHere;
   function start() {
     injectStyles(`:root { --mcplus-last: ${CHANGE.last}; --mcplus-recent: ${CHANGE.recent}; }
@@ -2285,30 +1931,21 @@ ${LAYOUT_CSS}`);
     const stack = new CallStackBox(s);
     const listing = new ListingReader;
     installShortcuts(panel, s);
-    installNotesUi({ ctx: notesCtx, print: (t) => bridge.print(t) || console.log(t) });
+    installNotesUi({ notes: notesHere, pc: () => s.history.current?.regs[0], print: (t) => bridge.print(t) || console.log(t) });
     const refresh = onPageChange(() => {
       if (!document.getElementById("asmbox"))
         return;
       const l = listing.read();
       if (l)
-        rawListing = l;
-      const notes = notesHere();
-      s.listing = renamedListing(rawListing, notes);
-      setHighlight("mc-name", applyNotes(notesCtx(), s.history.current?.regs[0]), 3);
-      setHighlight("mc-name-mem", namedMemoryRanges(notes), 3);
+        s.listing = l;
+      applyComments(notesHere(), s.history.current?.regs[0]);
       if (panel.mount() && !stack.el.isConnected) {
         stack.mount(panel.el);
         updateTop();
       }
       const views = currentFrames(s);
       refreshSyntax();
-      refreshChanges(s, 3, (i, v) => {
-        if (i !== 1 && i < 4)
-          return "";
-        const named = notes.describe(v);
-        return [named && `→ ${named}`, describeStackAddr(views, v)].filter(Boolean).join(`
-`);
-      });
+      refreshChanges(s, 3, (i, v) => i === 1 || i >= 4 ? describeStackAddr(views, v) : "");
       refreshFrameMemory(views);
       refreshArrows(s);
       stack.render(views);

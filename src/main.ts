@@ -1,13 +1,12 @@
 import { API_NAMES, Emu } from "./emu";
 import { installHooks } from "./hook";
-import { EMPTY_LISTING, type Listing } from "./frames";
-import { Notes, notesKey, renamedListing } from "./notes";
+import { Notes, notesKey } from "./notes";
 import { Session } from "./session";
 import { CallStackBox, ListingReader, currentFrames, describeStackAddr, refreshFrameMemory } from "./ui/callstack";
 import { onPageChange } from "./ui/dom";
 import { LAYOUT_CSS, installLayout, updateTop } from "./ui/layout";
-import { refreshArrows, refreshChanges, refreshSyntax, setHighlight } from "./ui/features";
-import { applyNotes, installNotesUi, namedMemoryRanges } from "./ui/notes-ui";
+import { refreshArrows, refreshChanges, refreshSyntax } from "./ui/features";
+import { applyComments, installNotesUi } from "./ui/notes-ui";
 import { HistoryPanel, describeEntry, installShortcuts } from "./ui/panel";
 import { ReactBridge } from "./ui/react";
 import { CHANGE, injectStyles } from "./ui/styles";
@@ -41,7 +40,7 @@ const s = session;
   },
 };
 
-// Names and comments, per level (the site can switch levels without a reload).
+// Comments, per level (the site can switch levels without a reload).
 const notesByKey = new Map<string, Notes>();
 let onNotesChange = () => {};
 function notesHere(): Notes {
@@ -60,9 +59,6 @@ function notesHere(): Notes {
   }
   return n;
 }
-/** The listing as the site prints it (labels not renamed). */
-let rawListing: Listing = EMPTY_LISTING;
-const notesCtx = () => ({ notes: notesHere(), listing: rawListing });
 (window as any).mcplus.notes = notesHere;
 
 function start() {
@@ -72,26 +68,19 @@ function start() {
   const stack = new CallStackBox(s);
   const listing = new ListingReader();
   installShortcuts(panel, s);
-  installNotesUi({ ctx: notesCtx, print: (t) => bridge.print(t) || console.log(t) });
+  installNotesUi({ notes: notesHere, pc: () => s.history.current?.regs[0], print: (t) => bridge.print(t) || console.log(t) });
   const refresh = onPageChange(() => {
     if (!document.getElementById("asmbox")) return; // not on a debugger page
     const l = listing.read();
-    if (l) rawListing = l;
-    const notes = notesHere();
-    s.listing = renamedListing(rawListing, notes);
-    setHighlight("mc-name", applyNotes(notesCtx(), s.history.current?.regs[0]), 3);
-    setHighlight("mc-name-mem", namedMemoryRanges(notes), 3);
+    if (l) s.listing = l;
+    applyComments(notesHere(), s.history.current?.regs[0]);
     if (panel.mount() && !stack.el.isConnected) {
       stack.mount(panel.el);
       updateTop();
     }
     const views = currentFrames(s);
     refreshSyntax();
-    refreshChanges(s, 3, (i, v) => {
-      if (i !== 1 && i < 4) return "";
-      const named = notes.describe(v);
-      return [named && `→ ${named}`, describeStackAddr(views, v)].filter(Boolean).join("\n");
-    });
+    refreshChanges(s, 3, (i, v) => (i === 1 || i >= 4 ? describeStackAddr(views, v) : ""));
     refreshFrameMemory(views);
     refreshArrows(s);
     stack.render(views);
