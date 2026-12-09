@@ -51,7 +51,10 @@ export class HistoryPanel {
   private btns: HTMLButtonElement[];
   private renderedKey = "";
 
-  constructor(private session: Session) {
+  constructor(
+    private session: Session,
+    headerExtras: Node[] = [],
+  ) {
     const btn = (label: string, title: string, fn: () => void) => h("button", { type: "button", title, onClick: fn }, label);
     this.btns = [
       btn("⏮", "Back to start (reset point)", () => this.go(0)),
@@ -80,7 +83,7 @@ export class HistoryPanel {
     this.el = h(
       "div",
       { class: "gold-box mcplus-box mcplus-history", [OURS]: "" },
-      h("h2", { class: "h2hide" }, h("span", {}, "History"), h("span", {}, legend, layoutToggle())),
+      h("h2", { class: "h2hide" }, h("span", {}, "History"), h("span", {}, legend, layoutToggle(), ...headerExtras)),
       h("div", { class: "mcplus-controls" }, ...this.btns, this.slider, this.pos),
       this.status,
       this.list,

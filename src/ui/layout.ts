@@ -45,6 +45,7 @@ export const LAYOUT_CSS = `
   html.${CLASS}:has(#asmbox) .wrap .gold-box.smaller { grid-column: 2; grid-row: 1 / 3; }
   html.${CLASS}:has(#asmbox) .wrap .gold-box:has(#memorybox) { grid-column: 2; grid-row: 3 / 9; }
   html.${CLASS}:has(#asmbox) .wrap .mcplus-callstack { grid-column: 2; grid-row: 9 / 13; }
+  html.${CLASS}.mcplus-nostack:has(#asmbox) .wrap .gold-box:has(#memorybox) { grid-row: 3 / 13; }
   html.${CLASS}:has(#asmbox) .wrap .gold-box.smaller2 { grid-column: 3; grid-row: 1 / 3; }
   html.${CLASS}:has(#asmbox) .wrap .mcplus-history { grid-column: 3; grid-row: 3 / 7; }
   html.${CLASS}:has(#asmbox) .wrap .teal-box:has(.textentrywrap) { grid-column: 3; grid-row: 7 / 11; }
@@ -60,6 +61,7 @@ export function applyLayout(on = layoutEnabled()) {
   document.documentElement.classList.toggle(CLASS, on);
   localStorage.setItem(KEY, on ? "3col" : "classic");
   updateTop();
+  window.dispatchEvent(new Event("mcplus-layout"));
 }
 
 /** Keep the grid's height in step with where the content starts (below the site header). */
@@ -83,8 +85,8 @@ export function layoutToggle(): HTMLButtonElement {
   b.addEventListener("click", (ev) => {
     ev.stopPropagation();
     applyLayout(!layoutEnabled());
-    label();
   });
+  window.addEventListener("mcplus-layout", label);
   label();
   return b;
 }

@@ -34,6 +34,7 @@ async function build() {
     target: "browser",
     format: "iife",
     minify: false,
+    define: { __VERSION__: JSON.stringify(pkg.version) },
     banner: header,
   });
   if (!res.success) {

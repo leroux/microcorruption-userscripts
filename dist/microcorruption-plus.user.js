@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microcorruption+
 // @namespace    https://github.com/leroux/microcorruption-userscripts
-// @version      0.4.1
+// @version      0.5.0
 // @description  Debugger upgrades for microcorruption.com: execution history / time travel, change highlighting, and more.
 // @match        https://microcorruption.com/*
 // @run-at       document-start
@@ -15,10 +15,10 @@
     // Two installed copies (say, one from GitHub and one from the dev server)
     // would hook the emulator twice and fight; the first one to run wins.
     if (window.__mcplusLoaded) {
-      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.4.1" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
+      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.5.0" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
       return;
     }
-    window.__mcplusLoaded = "0.4.1" + ("" ? ", " + "" : "");
+    window.__mcplusLoaded = "0.5.0" + ("" ? ", " + "" : "");
 (() => {
 
   // src/emu.ts
@@ -219,6 +219,82 @@
       for (const f of this.subs)
         f();
     }
+  }
+
+  // src/settings.ts
+  var DEFAULTS = {
+    syntax: true,
+    arrows: true,
+    changes: true,
+    recentSteps: 3,
+    callStack: true,
+    comments: true
+  };
+  var PREFIX = "mcplus.";
+  var KEY = `${PREFIX}settings`;
+  function sanitize(raw) {
+    const o = raw && typeof raw === "object" ? raw : {};
+    const out = { ...DEFAULTS };
+    for (const k of Object.keys(DEFAULTS)) {
+      const v = o[k];
+      if (k === "recentSteps") {
+        if (typeof v === "number" && Number.isFinite(v))
+          out.recentSteps = Math.max(0, Math.min(20, Math.round(v)));
+      } else if (typeof v === "boolean")
+        out[k] = v;
+    }
+    return out;
+  }
+
+  class SettingsStore {
+    store;
+    value;
+    subs = new Set;
+    constructor(store) {
+      this.store = store;
+      this.value = this.read();
+    }
+    read() {
+      let raw = null;
+      try {
+        raw = JSON.parse(this.store?.getItem(KEY) ?? "null");
+      } catch {}
+      return sanitize(raw);
+    }
+    reload() {
+      this.value = this.read();
+      for (const f of this.subs)
+        f();
+    }
+    set(patch) {
+      this.value = sanitize({ ...this.value, ...patch });
+      try {
+        this.store?.setItem(KEY, JSON.stringify(this.value));
+      } catch {}
+      for (const f of this.subs)
+        f();
+    }
+    reset() {
+      try {
+        this.store?.removeItem(KEY);
+      } catch {}
+      this.value = { ...DEFAULTS };
+      for (const f of this.subs)
+        f();
+    }
+    subscribe(fn) {
+      this.subs.add(fn);
+      return () => this.subs.delete(fn);
+    }
+  }
+  function ownKeys(store) {
+    const out = [];
+    for (let i = 0;i < store.length; i++) {
+      const k = store.key(i);
+      if (k?.startsWith(PREFIX))
+        out.push(k);
+    }
+    return out;
   }
 
   // src/frames.ts
@@ -1027,6 +1103,42 @@ ${Object.entries(SYNTAX).map(([k, c]) => `::highlight(mc-${k}) { color: ${c}; }`
 }
 .mcplus-menu button:hover, .mcplus-menu button:focus { background: #33475b; }
 
+html.mcplus-nocomments [data-mcplus-comment]::after { content: none !important; }
+html.mcplus-nostack .mcplus-callstack { display: none !important; }
+
+/* settings */
+.mcplus-gear { background: rgba(0,0,0,.2); color: #26343e; border: 1px solid rgba(0,0,0,.35); border-radius: 3px;
+  font: 13px/16px sans-serif; padding: 0 5px; margin-left: 4px; cursor: pointer; vertical-align: middle; }
+.mcplus-gear:hover { background: rgba(0,0,0,.35); color: #fff; }
+.mcplus-modal-backdrop { position: fixed; inset: 0; z-index: 10001; background: rgba(5, 10, 15, 0.6);
+  display: flex; align-items: center; justify-content: center; }
+.mcplus-settings { width: min(560px, 94vw); max-height: 90vh; display: flex; flex-direction: column;
+  background: #1d2630; color: #dde3e8; border: 1px solid #4a5a6a; border-radius: 6px; box-shadow: 0 10px 40px rgba(0,0,0,.6);
+  font: 13px/1.45 sans-serif; }
+.mcplus-settings header { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px;
+  background: #e6a01e; color: #1d2630; border-radius: 6px 6px 0 0; }
+.mcplus-settings header h2 { margin: 0; font-size: 17px; }
+.mcplus-settings header small { font-weight: normal; opacity: .75; font-size: 12px; }
+.mcplus-settings-body { overflow: auto; padding: 4px 16px 14px; }
+.mcplus-settings h3 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #5fd7c8; }
+.mcplus-settings p { margin: 6px 0; font: inherit; color: inherit; }
+.mcplus-settings button { background: #33475b; color: #e8e8e8; border: 1px solid #4a5a6a; border-radius: 3px;
+  padding: 2px 10px; font: 12px/18px sans-serif; cursor: pointer; margin-right: 6px; }
+.mcplus-settings button:hover, .mcplus-settings button:focus-visible { background: #45617c; }
+.mcplus-settings button.mcplus-x { background: none; border: none; color: #1d2630; font-size: 16px; }
+.mcplus-settings button.danger { background: #7a2323; border-color: #a33; white-space: nowrap; flex: none; }
+.mcplus-settings button.danger:hover { background: #9b2c2c; }
+.mcplus-check { display: flex; gap: 8px; align-items: flex-start; margin: 5px 0; cursor: pointer; }
+.mcplus-check input { margin-top: 3px; }
+.mcplus-check span { display: flex; flex-direction: column; }
+.mcplus-check small, .mcplus-danger small { color: #93a1ad; }
+.mcplus-inline input { width: 3.5em; margin: 0 4px; background: #111a22; color: #e8e8e8; border: 1px solid #4a5a6a; border-radius: 3px; }
+.mcplus-settings textarea { width: 100%; box-sizing: border-box; background: #111a22; color: #cfd8df; border: 1px solid #4a5a6a;
+  border-radius: 3px; font: 11px/1.4 monospace; resize: vertical; height: 80px !important; min-height: 50px; padding: 4px; }
+.mcplus-danger { margin-top: 14px !important; padding-top: 10px; border-top: 1px solid #3a4856; display: flex; gap: 8px; align-items: center; }
+.mcplus-settings-msg { min-height: 1.4em; margin-top: 8px; color: #3ddc84; }
+.mcplus-settings-msg.bad { color: #ff6b6b; }
+
 /* current instruction in the listing (the site marks it with inline red) */
 #asmbox .insn[style*="red"] { background: rgba(255, 80, 80, 0.16); box-shadow: inset 2px 0 #ff5050; }
 
@@ -1136,7 +1248,7 @@ ${Object.entries(SYNTAX).map(([k, c]) => `::highlight(mc-${k}) { color: ${c}; }`
   var hex42 = (n) => n.toString(16).padStart(4, "0");
   var REG_NAMES = ["pc", "sp", "sr", "cg", ...Array.from({ length: 12 }, (_, i) => `r${i + 4}`)];
   var regId = (i) => i < 4 ? `r${i}` : `r${String(i).padStart(2, "0")}`;
-  function refreshSyntax() {
+  function refreshSyntax(enabled = true) {
     const byType = new Map;
     const add = (el, text) => {
       for (const t of tokenize(text)) {
@@ -1145,11 +1257,13 @@ ${Object.entries(SYNTAX).map(([k, c]) => `::highlight(mc-${k}) { color: ${c}; }`
           (byType.get(t.type) ?? byType.set(t.type, []).get(t.type)).push(r);
       }
     };
-    for (const pre of document.querySelectorAll("#asmbox pre"))
-      add(pre, pre.textContent ?? "");
-    const cur = document.getElementById("insndecoded");
-    if (cur)
-      add(cur, cur.textContent ?? "");
+    if (enabled) {
+      for (const pre of document.querySelectorAll("#asmbox pre"))
+        add(pre, pre.textContent ?? "");
+      const cur = document.getElementById("insndecoded");
+      if (cur)
+        add(cur, cur.textContent ?? "");
+    }
     const types = ["addr", "bytes", "label", "mnemonic", "flow", "stack", "compare", "reg", "imm", "abs", "num", "rel", "sym", "str", "comment"];
     for (const t of types)
       setHighlight(`mc-${t}`, byType.get(t) ?? []);
@@ -1158,10 +1272,10 @@ ${Object.entries(SYNTAX).map(([k, c]) => `::highlight(mc-${k}) { color: ${c}; }`
     let set = null;
     return (css) => (set ??= dynamicStyle())(css);
   })();
-  function refreshChanges(session, recentCount = 3, regNote = () => "") {
+  function refreshChanges(session, recentCount = 3, regNote = () => "", enabled = true) {
     const h = session.history;
     const cur = h.current;
-    if (!cur) {
+    if (!cur || !enabled) {
       regStyle("");
       setHighlight("mc-mem-last", []);
       setHighlight("mc-mem-recent", []);
@@ -1220,10 +1334,16 @@ ${note}` : "");
   var LANE = 6;
   var MAX_LANES = 8;
   var arrowsKey = "";
-  function refreshArrows(session) {
+  function refreshArrows(session, enabled = true) {
     const box = document.getElementById("asmbox");
     if (!box)
       return;
+    if (!enabled) {
+      box.querySelector(`:scope > svg[${OURS}]`)?.remove();
+      box.style.removeProperty("--mcplus-gutter");
+      arrowsKey = "";
+      return;
+    }
     const rows = [...box.querySelectorAll(".insn")];
     const cur = session.history.current;
     const pc = cur?.regs[0] ?? -1;
@@ -1435,7 +1555,7 @@ ${note}` : "");
 
   // src/ui/layout.ts
   var CLASS = "mcplus-3col";
-  var KEY = "mcplus.layout";
+  var KEY2 = "mcplus.layout";
   var LAYOUT_CSS = `
 @media (min-width: 1100px) and (min-height: 600px) {
   html.${CLASS}:has(#asmbox) #footer, html.${CLASS}:has(#asmbox) #flashes { display: none; }
@@ -1466,6 +1586,7 @@ ${note}` : "");
   html.${CLASS}:has(#asmbox) .wrap .gold-box.smaller { grid-column: 2; grid-row: 1 / 3; }
   html.${CLASS}:has(#asmbox) .wrap .gold-box:has(#memorybox) { grid-column: 2; grid-row: 3 / 9; }
   html.${CLASS}:has(#asmbox) .wrap .mcplus-callstack { grid-column: 2; grid-row: 9 / 13; }
+  html.${CLASS}.mcplus-nostack:has(#asmbox) .wrap .gold-box:has(#memorybox) { grid-row: 3 / 13; }
   html.${CLASS}:has(#asmbox) .wrap .gold-box.smaller2 { grid-column: 3; grid-row: 1 / 3; }
   html.${CLASS}:has(#asmbox) .wrap .mcplus-history { grid-column: 3; grid-row: 3 / 7; }
   html.${CLASS}:has(#asmbox) .wrap .teal-box:has(.textentrywrap) { grid-column: 3; grid-row: 7 / 11; }
@@ -1473,12 +1594,13 @@ ${note}` : "");
 }
 `;
   function layoutEnabled() {
-    return localStorage.getItem(KEY) !== "classic";
+    return localStorage.getItem(KEY2) !== "classic";
   }
   function applyLayout(on = layoutEnabled()) {
     document.documentElement.classList.toggle(CLASS, on);
-    localStorage.setItem(KEY, on ? "3col" : "classic");
+    localStorage.setItem(KEY2, on ? "3col" : "classic");
     updateTop();
+    window.dispatchEvent(new Event("mcplus-layout"));
   }
   function updateTop() {
     const wrap = document.querySelector("#main_content > .wrap");
@@ -1499,8 +1621,8 @@ ${note}` : "");
     b.addEventListener("click", (ev) => {
       ev.stopPropagation();
       applyLayout(!layoutEnabled());
-      label();
     });
+    window.addEventListener("mcplus-layout", label);
     label();
     return b;
   }
@@ -1671,6 +1793,221 @@ ${reply}`);
     }, true);
   }
 
+  // src/ui/settings-ui.ts
+  var store = () => {
+    try {
+      return window.localStorage;
+    } catch {
+      return null;
+    }
+  };
+  function commentStats() {
+    const s = store();
+    let levels = 0;
+    let comments = 0;
+    if (!s)
+      return { levels, comments };
+    for (const k of ownKeys(s)) {
+      if (!k.startsWith(`${PREFIX}notes.`))
+        continue;
+      try {
+        const n = Object.keys(JSON.parse(s.getItem(k) ?? "{}").comments ?? {}).length;
+        if (n) {
+          levels++;
+          comments += n;
+        }
+      } catch {}
+    }
+    return { levels, comments };
+  }
+  function exportBackup(version) {
+    const s = store();
+    const data = {};
+    if (s)
+      for (const k of ownKeys(s))
+        data[k] = s.getItem(k) ?? "";
+    return JSON.stringify({ mcplus: version, data }, null, 1);
+  }
+  function importBackup(json) {
+    const s = store();
+    if (!s)
+      throw new Error("localStorage isn't available");
+    const parsed = JSON.parse(json);
+    const data = parsed?.data;
+    if (!data || typeof data !== "object")
+      throw new Error('Not a Microcorruption+ backup (no "data" object)');
+    let n = 0;
+    for (const [k, v] of Object.entries(data)) {
+      if (!k.startsWith(PREFIX) || typeof v !== "string")
+        continue;
+      s.setItem(k, v);
+      n++;
+    }
+    return n;
+  }
+  var FEATURES = [
+    ["syntax", "Syntax highlighting", "Colours the disassembly and the current instruction."],
+    ["arrows", "Branch arrows", "Jump arrows in a gutter beside the disassembly."],
+    ["changes", "Change highlighting", "Registers and memory changed by the last step (and the steps before it)."],
+    ["callStack", "Call stack", "The Call Stack box and stack-frame shading in the memory dump."],
+    ["comments", "Comments", "Show your instruction comments."]
+  ];
+
+  class SettingsDialog {
+    deps;
+    el = null;
+    msg = null;
+    constructor(deps) {
+      this.deps = deps;
+      window.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && this.el) {
+          ev.stopImmediatePropagation();
+          this.close();
+        }
+      }, true);
+    }
+    get isOpen() {
+      return !!this.el;
+    }
+    open() {
+      this.close();
+      const backdrop = h("div", { class: "mcplus-modal-backdrop", [OURS]: "" });
+      backdrop.addEventListener("mousedown", (ev) => {
+        if (ev.target === backdrop)
+          this.close();
+      });
+      backdrop.append(this.build());
+      document.body.append(backdrop);
+      this.el = backdrop;
+      backdrop.querySelector("input, button")?.focus();
+    }
+    close() {
+      this.el?.remove();
+      this.el = null;
+    }
+    rerender() {
+      if (!this.el)
+        return;
+      const text = this.msg?.textContent ?? "";
+      const cls = this.msg?.className ?? "";
+      this.el.replaceChildren(this.build());
+      if (this.msg) {
+        this.msg.textContent = text;
+        this.msg.className = cls;
+      }
+    }
+    say(text, bad = false) {
+      if (!this.msg)
+        return;
+      this.msg.textContent = text;
+      this.msg.className = `mcplus-settings-msg${bad ? " bad" : ""}`;
+    }
+    build() {
+      const d = this.deps;
+      const v = d.settings.value;
+      const set = (patch) => {
+        d.settings.set(patch);
+        d.refresh();
+      };
+      const features = FEATURES.map(([key, label, hint]) => {
+        const box = h("input", { type: "checkbox" });
+        box.checked = v[key];
+        box.addEventListener("change", () => set({ [key]: box.checked }));
+        return h("label", { class: "mcplus-check" }, box, h("span", {}, h("b", {}, label), h("small", {}, hint)));
+      });
+      const recent = h("input", { type: "number", min: "0", max: "20", value: String(v.recentSteps), "aria-label": "Steps before" });
+      recent.addEventListener("change", () => set({ recentSteps: +recent.value }));
+      const radio = (three, label) => {
+        const r = h("input", { type: "radio", name: "mcplus-layout" });
+        r.checked = layoutEnabled() === three;
+        r.addEventListener("change", () => {
+          applyLayout(three);
+          d.refresh();
+        });
+        return h("label", { class: "mcplus-check" }, r, h("span", {}, h("b", {}, label)));
+      };
+      const notes = d.notesHere();
+      const here = Object.keys(notes.data.comments).length;
+      const all = commentStats();
+      const steps = d.session.history.length;
+      const level = location.pathname.split("/").filter(Boolean).pop() ?? "this level";
+      const button = (label, fn, cls = "") => h("button", { type: "button", class: cls, onClick: fn }, label);
+      const backup = h("textarea", { rows: "4", spellcheck: "false", placeholder: "Export fills this box; paste a backup here and press Import." });
+      const clearLevel = () => {
+        if (!here || !confirm(`Remove all ${here} comment(s) on ${level}?`))
+          return;
+        notes.import("{}");
+        this.say(`Removed comments on ${level}.`);
+        this.rerender();
+      };
+      const clearAllComments = () => {
+        if (!all.comments || !confirm(`Remove all ${all.comments} comment(s) on ${all.levels} level(s)?`))
+          return;
+        const s = store();
+        if (s) {
+          for (const k of ownKeys(s))
+            if (k.startsWith(`${PREFIX}notes.`))
+              s.removeItem(k);
+        }
+        d.reloadNotes();
+        d.refresh();
+        this.say("Removed all comments.");
+        this.rerender();
+      };
+      const clearHistory = () => {
+        if (!steps || !confirm(`Forget all ${steps} recorded steps? You won't be able to rewind to them.`))
+          return;
+        d.session.history.clear();
+        this.say("History cleared. Recording continues from the next step; reset to make full rewinds possible again.");
+        this.rerender();
+      };
+      const doExport = () => {
+        backup.value = exportBackup(d.version);
+        backup.select();
+        navigator.clipboard?.writeText(backup.value).then(() => this.say("Backup copied to the clipboard (and shown below)."), () => this.say("Backup shown below: copy it somewhere safe."));
+      };
+      const doImport = () => {
+        try {
+          const n = importBackup(backup.value);
+          d.settings.reload();
+          d.reloadNotes();
+          applyLayout(layoutEnabled());
+          d.refresh();
+          this.say(`Imported ${n} item(s).`);
+          this.rerender();
+        } catch (e) {
+          this.say(`Import failed: ${e.message}`, true);
+        }
+      };
+      const clearEverything = () => {
+        if (!confirm(`Clear ALL Microcorruption+ data?
+
+This removes comments on every level, your settings and layout choice, and the step history.
+The site's own level progress is not touched.`))
+          return;
+        const s = store();
+        if (s)
+          for (const k of ownKeys(s))
+            s.removeItem(k);
+        d.reloadNotes();
+        d.settings.reset();
+        d.session.history.clear();
+        applyLayout(layoutEnabled());
+        d.refresh();
+        this.say("All Microcorruption+ data cleared.");
+        this.rerender();
+      };
+      this.msg = h("div", { class: "mcplus-settings-msg", role: "status" });
+      const section = (title, ...kids) => h("section", {}, h("h3", {}, title), ...kids);
+      return h("div", { class: "mcplus-settings", role: "dialog", "aria-modal": "true", "aria-label": "Microcorruption+ settings" }, h("header", {}, h("h2", {}, "Microcorruption+ ", h("small", {}, `v${d.version}`)), button("✕", () => this.close(), "mcplus-x")), h("div", { class: "mcplus-settings-body" }, section("Features", ...features, h("label", { class: "mcplus-inline" }, "Also highlight changes from the ", recent, " steps before the last one"), h("p", { class: "mcplus-actions" }, button("Reset settings to defaults", () => {
+        d.settings.reset();
+        d.refresh();
+        this.say(`Settings reset (highlight ${DEFAULTS.recentSteps} steps before, everything on).`);
+        this.rerender();
+      }))), section("Layout", radio(true, "Three columns (fits the window)"), radio(false, "Classic (the site's own layout)")), section("Data", h("p", {}, `Comments on ${level}: ${here}`, " ", button("Clear", clearLevel)), h("p", {}, `Comments on all levels: ${all.comments} on ${all.levels} level(s)`, " ", button("Clear", clearAllComments)), h("p", {}, `Recorded history: ${steps} step(s)`, " ", button("Clear", clearHistory)), h("p", { class: "mcplus-actions" }, button("Export backup", doExport), button("Import backup", doImport)), backup, h("p", { class: "mcplus-danger" }, button("Clear all Microcorruption+ data", clearEverything, "danger"), h("small", {}, "Comments, settings, layout and history. The site's own progress is kept."))), this.msg));
+    }
+  }
+
   // src/ui/panel.ts
   var SWATCH = { last: "#ffbe00", recent: "#5096ff" };
   var ROW_WINDOW = 300;
@@ -1713,7 +2050,7 @@ ${reply}`);
     status;
     btns;
     renderedKey = "";
-    constructor(session) {
+    constructor(session, headerExtras = []) {
       this.session = session;
       const btn = (label, title, fn) => h("button", { type: "button", title, onClick: fn }, label);
       this.btns = [
@@ -1734,7 +2071,7 @@ ${reply}`);
           this.go(+row.dataset.i);
       });
       const legend = h("small", {}, h("span", { class: "mcplus-legend", style: `background:${SWATCH.last}` }), "last step", h("span", { class: "mcplus-legend", style: `background:${SWATCH.recent}` }), "before");
-      this.el = h("div", { class: "gold-box mcplus-box mcplus-history", [OURS]: "" }, h("h2", { class: "h2hide" }, h("span", {}, "History"), h("span", {}, legend, layoutToggle())), h("div", { class: "mcplus-controls" }, ...this.btns, this.slider, this.pos), this.status, this.list);
+      this.el = h("div", { class: "gold-box mcplus-box mcplus-history", [OURS]: "" }, h("h2", { class: "h2hide" }, h("span", {}, "History"), h("span", {}, legend, layoutToggle(), ...headerExtras)), h("div", { class: "mcplus-controls" }, ...this.btns, this.slider, this.pos), this.status, this.list);
       session.history.subscribe(() => this.render());
       this.render();
     }
@@ -1883,6 +2220,7 @@ ${reply}`);
   }
 
   // src/main.ts
+  var VERSION = "0.5.0";
   var session = null;
   var hooks = installHooks(window, [...API_NAMES], {
     transform: (name, _args, result) => name === "msp430_snapshot_all" && session ? session.transformSnapshot(result) : result,
@@ -1906,35 +2244,60 @@ ${reply}`);
       }
     }
   };
+  var storage = () => {
+    try {
+      return window.localStorage;
+    } catch {
+      return null;
+    }
+  };
+  var settings = new SettingsStore(storage());
   var notesByKey = new Map;
   var onNotesChange = () => {};
   function notesHere() {
     const key = notesKey(location.pathname);
     let n = notesByKey.get(key);
     if (!n) {
-      let store = null;
-      try {
-        store = window.localStorage;
-      } catch {}
-      n = new Notes(key, store);
+      n = new Notes(key, storage());
       n.subscribe(() => onNotesChange());
       notesByKey.set(key, n);
     }
     return n;
   }
   window.mcplus.notes = notesHere;
+  window.mcplus.settings = settings;
+  window.mcplus.version = VERSION;
   function start() {
     injectStyles(`:root { --mcplus-last: ${CHANGE.last}; --mcplus-recent: ${CHANGE.recent}; }
 ${LAYOUT_CSS}`);
     installLayout();
-    const panel = new HistoryPanel(s);
+    let refresh = () => {};
+    const dialog = new SettingsDialog({
+      settings,
+      session: s,
+      version: VERSION,
+      notesHere,
+      reloadNotes: () => notesByKey.clear(),
+      refresh: () => refresh()
+    });
+    window.mcplus.openSettings = () => dialog.open();
+    const gear = h("button", { type: "button", class: "mcplus-gear", title: "Microcorruption+ settings (console: settings)", "aria-label": "Settings" }, "⚙");
+    gear.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      dialog.open();
+    });
+    const panel = new HistoryPanel(s, [gear]);
     const stack = new CallStackBox(s);
     const listing = new ListingReader;
     installShortcuts(panel, s);
     installNotesUi({ notes: notesHere, pc: () => s.history.current?.regs[0], print: (t) => bridge.print(t) || console.log(t) });
-    const refresh = onPageChange(() => {
+    refresh = onPageChange(() => {
       if (!document.getElementById("asmbox"))
         return;
+      const cfg = settings.value;
+      const root = document.documentElement.classList;
+      root.toggle("mcplus-nostack", !cfg.callStack);
+      root.toggle("mcplus-nocomments", !cfg.comments);
       const l = listing.read();
       if (l)
         s.listing = l;
@@ -1943,15 +2306,28 @@ ${LAYOUT_CSS}`);
         stack.mount(panel.el);
         updateTop();
       }
-      const views = currentFrames(s);
-      refreshSyntax();
-      refreshChanges(s, 3, (i, v) => i === 1 || i >= 4 ? describeStackAddr(views, v) : "");
+      const views = cfg.callStack ? currentFrames(s) : [];
+      refreshSyntax(cfg.syntax);
+      refreshChanges(s, cfg.recentSteps, (i, v) => i === 1 || i >= 4 ? describeStackAddr(views, v) : "", cfg.changes);
       refreshFrameMemory(views);
-      refreshArrows(s);
-      stack.render(views);
+      refreshArrows(s, cfg.arrows);
+      if (cfg.callStack)
+        stack.render(views);
     });
     s.history.subscribe(refresh);
     onNotesChange = refresh;
+    settings.subscribe(refresh);
+    window.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter")
+        return;
+      const input = ev.target;
+      if (!input?.closest?.(".textentrywrap") || !/^\s*(settings|prefs|options)\s*$/i.test(input.value))
+        return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      setInputValue(input, "");
+      dialog.open();
+    }, true);
   }
   if (document.body)
     start();

@@ -50,6 +50,42 @@ ${Object.entries(SYNTAX)
 }
 .mcplus-menu button:hover, .mcplus-menu button:focus { background: #33475b; }
 
+html.mcplus-nocomments [data-mcplus-comment]::after { content: none !important; }
+html.mcplus-nostack .mcplus-callstack { display: none !important; }
+
+/* settings */
+.mcplus-gear { background: rgba(0,0,0,.2); color: #26343e; border: 1px solid rgba(0,0,0,.35); border-radius: 3px;
+  font: 13px/16px sans-serif; padding: 0 5px; margin-left: 4px; cursor: pointer; vertical-align: middle; }
+.mcplus-gear:hover { background: rgba(0,0,0,.35); color: #fff; }
+.mcplus-modal-backdrop { position: fixed; inset: 0; z-index: 10001; background: rgba(5, 10, 15, 0.6);
+  display: flex; align-items: center; justify-content: center; }
+.mcplus-settings { width: min(560px, 94vw); max-height: 90vh; display: flex; flex-direction: column;
+  background: #1d2630; color: #dde3e8; border: 1px solid #4a5a6a; border-radius: 6px; box-shadow: 0 10px 40px rgba(0,0,0,.6);
+  font: 13px/1.45 sans-serif; }
+.mcplus-settings header { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px;
+  background: #e6a01e; color: #1d2630; border-radius: 6px 6px 0 0; }
+.mcplus-settings header h2 { margin: 0; font-size: 17px; }
+.mcplus-settings header small { font-weight: normal; opacity: .75; font-size: 12px; }
+.mcplus-settings-body { overflow: auto; padding: 4px 16px 14px; }
+.mcplus-settings h3 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #5fd7c8; }
+.mcplus-settings p { margin: 6px 0; font: inherit; color: inherit; }
+.mcplus-settings button { background: #33475b; color: #e8e8e8; border: 1px solid #4a5a6a; border-radius: 3px;
+  padding: 2px 10px; font: 12px/18px sans-serif; cursor: pointer; margin-right: 6px; }
+.mcplus-settings button:hover, .mcplus-settings button:focus-visible { background: #45617c; }
+.mcplus-settings button.mcplus-x { background: none; border: none; color: #1d2630; font-size: 16px; }
+.mcplus-settings button.danger { background: #7a2323; border-color: #a33; white-space: nowrap; flex: none; }
+.mcplus-settings button.danger:hover { background: #9b2c2c; }
+.mcplus-check { display: flex; gap: 8px; align-items: flex-start; margin: 5px 0; cursor: pointer; }
+.mcplus-check input { margin-top: 3px; }
+.mcplus-check span { display: flex; flex-direction: column; }
+.mcplus-check small, .mcplus-danger small { color: #93a1ad; }
+.mcplus-inline input { width: 3.5em; margin: 0 4px; background: #111a22; color: #e8e8e8; border: 1px solid #4a5a6a; border-radius: 3px; }
+.mcplus-settings textarea { width: 100%; box-sizing: border-box; background: #111a22; color: #cfd8df; border: 1px solid #4a5a6a;
+  border-radius: 3px; font: 11px/1.4 monospace; resize: vertical; height: 80px !important; min-height: 50px; padding: 4px; }
+.mcplus-danger { margin-top: 14px !important; padding-top: 10px; border-top: 1px solid #3a4856; display: flex; gap: 8px; align-items: center; }
+.mcplus-settings-msg { min-height: 1.4em; margin-top: 8px; color: #3ddc84; }
+.mcplus-settings-msg.bad { color: #ff6b6b; }
+
 /* current instruction in the listing (the site marks it with inline red) */
 #asmbox .insn[style*="red"] { background: rgba(255, 80, 80, 0.16); box-shadow: inset 2px 0 #ff5050; }
 

@@ -162,7 +162,33 @@ check("3-column layout fits without page scrolling", fit.grid === "grid" && fit.
   await page.waitForSelector("#insndecoded");
   await page.waitForTimeout(800);
   check("comments persist across reload", (await comment("4458")) === "load the buffer");
+  const okay = page.getByText("okay", { exact: true });
+  if (await okay.count()) await okay.first().click(); // the manual reopens after a reload
   await page.evaluate(() => localStorage.removeItem("mcplus.notes.Novosibirsk"));
+}
+
+// ---- settings window
+{
+  const hl = (n: string) => page.evaluate((n) => (CSS as any).highlights.get(n)?.size ?? 0, n);
+  await page.locator(".mcplus-gear").click();
+  check("settings window opens from the gear", (await page.locator(".mcplus-settings").count()) === 1);
+  const box = (label: string) => page.locator(".mcplus-check", { hasText: label }).locator("input");
+  await box("Syntax highlighting").uncheck();
+  await box("Branch arrows").uncheck();
+  await page.waitForTimeout(300);
+  check("switching off syntax + arrows removes them", (await hl("mc-mnemonic")) === 0 && (await page.locator("#asmbox > svg").count()) === 0);
+  await page.evaluate(() => localStorage.setItem("mcplus.notes.Test", JSON.stringify({ comments: { "4400": "x" } })));
+  await page.locator(".mcplus-settings button", { hasText: "Clear all Microcorruption+ data" }).click();
+  await page.waitForTimeout(400);
+  const keys = await page.evaluate(() => Object.keys(localStorage));
+  check(
+    "clear all removes only this script's data",
+    !keys.some((k) => k.startsWith("mcplus.") && k !== "mcplus.layout") && keys.includes("cpuid"),
+    keys,
+  );
+  check("…and turns features back on", (await hl("mc-mnemonic")) > 0 && (await page.locator("#asmbox > svg").count()) === 1);
+  await page.keyboard.press("Escape");
+  check("Escape closes it", (await page.locator(".mcplus-settings").count()) === 0);
 }
 
 check("no page errors", d.errors.length === 0, d.errors);

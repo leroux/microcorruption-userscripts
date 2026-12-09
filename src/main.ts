@@ -1,15 +1,21 @@
 import { API_NAMES, Emu } from "./emu";
 import { installHooks } from "./hook";
 import { Notes, notesKey } from "./notes";
+import { SettingsStore } from "./settings";
 import { Session } from "./session";
 import { CallStackBox, ListingReader, currentFrames, describeStackAddr, refreshFrameMemory } from "./ui/callstack";
 import { onPageChange } from "./ui/dom";
 import { LAYOUT_CSS, installLayout, updateTop } from "./ui/layout";
 import { refreshArrows, refreshChanges, refreshSyntax } from "./ui/features";
 import { applyComments, installNotesUi } from "./ui/notes-ui";
+import { SettingsDialog } from "./ui/settings-ui";
+import { h, setInputValue } from "./ui/dom";
 import { HistoryPanel, describeEntry, installShortcuts } from "./ui/panel";
 import { ReactBridge } from "./ui/react";
 import { CHANGE, injectStyles } from "./ui/styles";
+
+declare const __VERSION__: string;
+const VERSION = typeof __VERSION__ === "string" ? __VERSION__ : "dev";
 
 let session: Session | null = null;
 
@@ -40,6 +46,15 @@ const s = session;
   },
 };
 
+const storage = (): Storage | null => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null; // storage blocked
+  }
+};
+const settings = new SettingsStore(storage());
+
 // Comments, per level (the site can switch levels without a reload).
 const notesByKey = new Map<string, Notes>();
 let onNotesChange = () => {};
@@ -47,30 +62,45 @@ function notesHere(): Notes {
   const key = notesKey(location.pathname);
   let n = notesByKey.get(key);
   if (!n) {
-    let store: Storage | null = null;
-    try {
-      store = window.localStorage;
-    } catch {
-      /* storage blocked */
-    }
-    n = new Notes(key, store);
+    n = new Notes(key, storage());
     n.subscribe(() => onNotesChange());
     notesByKey.set(key, n);
   }
   return n;
 }
 (window as any).mcplus.notes = notesHere;
+(window as any).mcplus.settings = settings;
+(window as any).mcplus.version = VERSION;
 
 function start() {
   injectStyles(`:root { --mcplus-last: ${CHANGE.last}; --mcplus-recent: ${CHANGE.recent}; }\n${LAYOUT_CSS}`);
   installLayout();
-  const panel = new HistoryPanel(s);
+  let refresh = () => {};
+  const dialog = new SettingsDialog({
+    settings,
+    session: s,
+    version: VERSION,
+    notesHere,
+    reloadNotes: () => notesByKey.clear(),
+    refresh: () => refresh(),
+  });
+  (window as any).mcplus.openSettings = () => dialog.open();
+  const gear = h("button", { type: "button", class: "mcplus-gear", title: "Microcorruption+ settings (console: settings)", "aria-label": "Settings" }, "⚙");
+  gear.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    dialog.open();
+  });
+  const panel = new HistoryPanel(s, [gear]);
   const stack = new CallStackBox(s);
   const listing = new ListingReader();
   installShortcuts(panel, s);
   installNotesUi({ notes: notesHere, pc: () => s.history.current?.regs[0], print: (t) => bridge.print(t) || console.log(t) });
-  const refresh = onPageChange(() => {
+  refresh = onPageChange(() => {
     if (!document.getElementById("asmbox")) return; // not on a debugger page
+    const cfg = settings.value;
+    const root = document.documentElement.classList;
+    root.toggle("mcplus-nostack", !cfg.callStack);
+    root.toggle("mcplus-nocomments", !cfg.comments);
     const l = listing.read();
     if (l) s.listing = l;
     applyComments(notesHere(), s.history.current?.regs[0]);
@@ -78,15 +108,31 @@ function start() {
       stack.mount(panel.el);
       updateTop();
     }
-    const views = currentFrames(s);
-    refreshSyntax();
-    refreshChanges(s, 3, (i, v) => (i === 1 || i >= 4 ? describeStackAddr(views, v) : ""));
+    const views = cfg.callStack ? currentFrames(s) : [];
+    refreshSyntax(cfg.syntax);
+    refreshChanges(s, cfg.recentSteps, (i, v) => (i === 1 || i >= 4 ? describeStackAddr(views, v) : ""), cfg.changes);
     refreshFrameMemory(views);
-    refreshArrows(s);
-    stack.render(views);
+    refreshArrows(s, cfg.arrows);
+    if (cfg.callStack) stack.render(views);
   });
   s.history.subscribe(refresh);
   onNotesChange = refresh;
+  settings.subscribe(refresh);
+
+  // "settings" in the debugger console opens the window
+  window.addEventListener(
+    "keydown",
+    (ev) => {
+      if (ev.key !== "Enter") return;
+      const input = ev.target as HTMLInputElement;
+      if (!input?.closest?.(".textentrywrap") || !/^\s*(settings|prefs|options)\s*$/i.test(input.value)) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      setInputValue(input, "");
+      dialog.open();
+    },
+    true,
+  );
 }
 
 if (document.body) start();

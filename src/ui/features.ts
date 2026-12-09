@@ -45,7 +45,7 @@ const regId = (i: number) => (i < 4 ? `r${i}` : `r${String(i).padStart(2, "0")}`
 // ---------------------------------------------------------------- syntax ----
 
 /** Colours the disassembly listing and the current-instruction box. */
-export function refreshSyntax() {
+export function refreshSyntax(enabled = true) {
   const byType = new Map<TokenType, Range[]>();
   const add = (el: Element, text: string) => {
     for (const t of tokenize(text)) {
@@ -53,9 +53,11 @@ export function refreshSyntax() {
       if (r) (byType.get(t.type) ?? byType.set(t.type, []).get(t.type)!).push(r);
     }
   };
-  for (const pre of document.querySelectorAll("#asmbox pre")) add(pre, pre.textContent ?? "");
-  const cur = document.getElementById("insndecoded");
-  if (cur) add(cur, cur.textContent ?? "");
+  if (enabled) {
+    for (const pre of document.querySelectorAll("#asmbox pre")) add(pre, pre.textContent ?? "");
+    const cur = document.getElementById("insndecoded");
+    if (cur) add(cur, cur.textContent ?? "");
+  }
   const types: TokenType[] = ["addr", "bytes", "label", "mnemonic", "flow", "stack", "compare", "reg", "imm", "abs", "num", "rel", "sym", "str", "comment"];
   for (const t of types) setHighlight(`mc-${t}`, byType.get(t) ?? []);
 }
@@ -71,10 +73,10 @@ const regStyle = (() => {
  * Highlights registers and memory bytes changed by the current history entry
  * (one colour) and by the few entries before it (another colour).
  */
-export function refreshChanges(session: Session, recentCount = 3, regNote: (i: number, v: number) => string = () => "") {
+export function refreshChanges(session: Session, recentCount = 3, regNote: (i: number, v: number) => string = () => "", enabled = true) {
   const h = session.history;
   const cur = h.current;
-  if (!cur) {
+  if (!cur || !enabled) {
     regStyle("");
     setHighlight("mc-mem-last", []);
     setHighlight("mc-mem-recent", []);
@@ -132,9 +134,15 @@ const MAX_LANES = 8;
 let arrowsKey = "";
 
 /** Draws jump arrows in a gutter left of the disassembly listing. */
-export function refreshArrows(session: Session) {
+export function refreshArrows(session: Session, enabled = true) {
   const box = document.getElementById("asmbox");
   if (!box) return;
+  if (!enabled) {
+    box.querySelector(`:scope > svg[${OURS}]`)?.remove();
+    box.style.removeProperty("--mcplus-gutter");
+    arrowsKey = "";
+    return;
+  }
   const rows = [...box.querySelectorAll<HTMLElement>(".insn")];
   const cur = session.history.current;
   const pc = cur?.regs[0] ?? -1;
