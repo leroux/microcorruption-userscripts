@@ -67,7 +67,7 @@ export class Recorder {
       this.history.clear();
     }
     const snap = this.emu.snapshot(cpu);
-    if (snap.state === CpuState.Running) {
+    if (Number(snap.state) === CpuState.Running) {
       this.pending = { cpu, reason };
     } else {
       this.pending = null;
@@ -81,7 +81,7 @@ export class Recorder {
     snap ??= this.emu.snapshot(cpu);
     return this.history.record(reason, regs, mem, {
       steps: snap.steps,
-      state: snap.state,
+      state: Number(snap.state),
       /** The instruction PC now points at (i.e. the next one to execute). */
       next: this.emu.insnAt(cpu, regs[0]),
     });
@@ -91,7 +91,8 @@ export class Recorder {
 function parseState(result: unknown): number | undefined {
   try {
     const obj = typeof result === "string" ? JSON.parse(result) : result;
-    return (obj as any)?.data?.state;
+    const state = (obj as any)?.data?.state;
+    return state === undefined ? undefined : Number(state);
   } catch {
     return undefined;
   }

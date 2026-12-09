@@ -71,6 +71,19 @@ describe("Recorder", () => {
     expect(h.length).toBe(2);
   });
 
+  test("handles state reported as a string (as the real emulator does)", () => {
+    r.onCall("msp430_reset", ["c", "debug"], "{}");
+    emu.state = "1" as any;
+    r.onCall("msp430_continue", ["c"], undefined);
+    expect(h.length).toBe(1);
+    emu.regsV[0] = 0x10;
+    r.onCall("msp430_snapshot_all", ["c"], emu.snapJson());
+    expect(h.length).toBe(1);
+    emu.state = "0" as any;
+    r.onCall("msp430_snapshot_all", ["c"], emu.snapJson());
+    expect(h.length).toBe(2);
+  });
+
   test("read-only calls are ignored", () => {
     r.onCall("msp430_getregs", ["c"], "{}");
     r.onCall("msp430_snapshot_all", ["c"], emu.snapJson());

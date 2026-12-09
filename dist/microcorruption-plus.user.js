@@ -297,7 +297,7 @@
         this.history.clear();
       }
       const snap = this.emu.snapshot(cpu);
-      if (snap.state === CpuState.Running) {
+      if (Number(snap.state) === CpuState.Running) {
         this.pending = { cpu, reason };
       } else {
         this.pending = null;
@@ -310,7 +310,7 @@
       snap ??= this.emu.snapshot(cpu);
       return this.history.record(reason, regs, mem, {
         steps: snap.steps,
-        state: snap.state,
+        state: Number(snap.state),
         next: this.emu.insnAt(cpu, regs[0])
       });
     }
@@ -318,7 +318,8 @@
   function parseState(result) {
     try {
       const obj = typeof result === "string" ? JSON.parse(result) : result;
-      return obj?.data?.state;
+      const state = obj?.data?.state;
+      return state === undefined ? undefined : Number(state);
     } catch {
       return;
     }
