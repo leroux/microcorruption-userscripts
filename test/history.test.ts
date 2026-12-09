@@ -118,3 +118,73 @@ describe("History", () => {
     expect(h.latest).toBeUndefined();
   });
 });
+
+describe("History cursor", () => {
+  const mk = (n: number) => {
+    const h = new History();
+    const states: Uint8Array[] = [];
+    let m = new Uint8Array(MEM);
+    for (let i = 0; i < n; i++) {
+      m = m.slice();
+      m[i] = i + 1;
+      states.push(m);
+      h.record("step", regs([0, i]), m);
+    }
+    return { h, states };
+  };
+
+  test("cursor follows the newest entry while recording", () => {
+    const { h } = mk(3);
+    expect(h.cursor).toBe(2);
+    expect(h.current).toBe(h.entries[2]);
+  });
+
+  test("moving the cursor keeps future entries until something new is recorded", () => {
+    const { h, states } = mk(5);
+    h.setCursor(1);
+    expect(h.length).toBe(5);
+    expect(h.current!.regs[0]).toBe(1);
+    const m = states[1].slice();
+    m[0x300] = 9;
+    const e = h.record("step", regs([0, 99]), m)!;
+    expect(h.length).toBe(3);
+    expect(h.cursor).toBe(2);
+    expect(e.changedRegs).toEqual([0]);
+    expect([...e.memDiff.addrs]).toEqual([0x300]);
+    expect(h.memoryAt(1)).toEqual(states[1]);
+    expect(h.memoryAt(2)[0x300]).toBe(9);
+  });
+
+  test("recording an identical state at a past cursor truncates nothing", () => {
+    const { h, states } = mk(4);
+    h.setCursor(1);
+    expect(h.record("step", regs([0, 1]), states[1])).toBeNull();
+    expect(h.length).toBe(4);
+  });
+
+  test("force records even when nothing changed", () => {
+    const { h, states } = mk(2);
+    const e = h.record("input", regs([0, 1]), states[1], { input: "41" }, { force: true });
+    expect(e).not.toBeNull();
+    expect(h.length).toBe(3);
+  });
+
+  test("setCursor clamps and notifies", () => {
+    const { h } = mk(3);
+    let seen = 0;
+    h.subscribe(() => seen++);
+    h.setCursor(10);
+    expect(h.cursor).toBe(2);
+    h.setCursor(-4);
+    expect(h.cursor).toBe(0);
+    expect(seen).toBe(2);
+  });
+
+  test("recent() lists entries before the cursor, newest first", () => {
+    const { h } = mk(6);
+    h.setCursor(4);
+    expect(h.recent(3).map((e) => e.seq)).toEqual([3, 2, 1]);
+    h.setCursor(1);
+    expect(h.recent(3).map((e) => e.seq)).toEqual([0]);
+  });
+});

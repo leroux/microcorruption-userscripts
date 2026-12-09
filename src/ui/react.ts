@@ -1,0 +1,42 @@
+import type { PageUi } from "../session";
+
+/**
+ * Reaches the debugger's own React callbacks through React's fiber tree. The
+ * debugger console component receives `reset` (clears console output, cycle
+ * counter, unlocked flag) and `setCpuDisplayUpdate` (makes the page poll the
+ * emulator and redraw) as props.
+ */
+function findProps(el: Element | null, want: string[]): Record<string, any> | null {
+  if (!el) return null;
+  const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"));
+  let f = key ? (el as any)[key] : null;
+  for (let i = 0; f && i < 40; i++, f = f.return) {
+    const p = f.memoizedProps;
+    if (p && typeof p === "object" && want.every((k) => typeof p[k] === "function")) return p;
+  }
+  return null;
+}
+
+export class ReactBridge implements PageUi {
+  private props() {
+    return findProps(document.querySelector(".textentrywrap"), ["reset", "setCpuDisplayUpdate"]);
+  }
+
+  get available() {
+    return !!this.props();
+  }
+
+  resetDisplay(): boolean {
+    const p = this.props();
+    if (!p) return false;
+    p.reset();
+    return true;
+  }
+
+  refresh(): boolean {
+    const p = this.props();
+    if (!p) return false;
+    p.setCpuDisplayUpdate(true);
+    return true;
+  }
+}

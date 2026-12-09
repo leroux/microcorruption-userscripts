@@ -1,0 +1,92 @@
+import { OURS } from "./dom";
+
+/** Syntax colours (on the site's dark slate background). */
+export const SYNTAX: Record<string, string> = {
+  addr: "#7f8c99",
+  bytes: "#5d6e7d",
+  label: "#d4b46a",
+  mnemonic: "#e8e8e8",
+  flow: "#ff9e57",
+  stack: "#c792ea",
+  compare: "#5fd7c8",
+  reg: "#82aaff",
+  imm: "#b5e07a",
+  abs: "#ffcb6b",
+  num: "#f78c6c",
+  rel: "#ff9e57",
+  sym: "#9aa7b3",
+  str: "#e5c07b",
+  comment: "#ff6b6b",
+};
+
+/** Change highlight colours: what the last step changed vs. the few steps before. */
+export const CHANGE = {
+  last: "rgba(255, 190, 0, 0.55)",
+  recent: "rgba(80, 150, 255, 0.35)",
+};
+
+export const CSS_TEXT = `
+${Object.entries(SYNTAX)
+  .map(([k, c]) => `::highlight(mc-${k}) { color: ${c}; }`)
+  .join("\n")}
+::highlight(mc-mem-last) { background-color: ${CHANGE.last}; color: #fff; }
+::highlight(mc-mem-recent) { background-color: ${CHANGE.recent}; }
+
+/* current instruction in the listing (the site marks it with inline red) */
+#asmbox .insn[style*="red"] { background: rgba(255, 80, 80, 0.16); box-shadow: inset 2px 0 #ff5050; }
+
+/* branch-arrow gutter */
+#asmbox { position: relative; padding-left: calc(3px + var(--mcplus-gutter, 0px)) !important; }
+#asmbox > svg[${OURS}] { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+#asmbox > svg[${OURS}] path { fill: none; stroke-width: 1.2; }
+#asmbox > svg[${OURS}] .br { stroke: rgba(160, 180, 200, 0.55); }
+#asmbox > svg[${OURS}] .br.back { stroke: rgba(199, 146, 234, 0.65); }
+#asmbox > svg[${OURS}] .br.taken { stroke: #3ddc84; stroke-width: 2; }
+#asmbox > svg[${OURS}] .br.nottaken { stroke: #ff6b6b; stroke-width: 1.6; stroke-dasharray: 3 2; }
+#asmbox > svg[${OURS}] .head { stroke: none; fill: rgba(160, 180, 200, 0.7); }
+#asmbox > svg[${OURS}] .head.back { fill: rgba(199, 146, 234, 0.8); }
+#asmbox > svg[${OURS}] .head.taken { fill: #3ddc84; }
+#asmbox > svg[${OURS}] .head.nottaken { fill: #ff6b6b; }
+
+/* history panel */
+.mcplus-box { clear: both; margin-bottom: 20px; }
+.mcplus-box > :not(h2) { font: 12px/18px monospace; }
+.mcplus-box h2 { display: flex; justify-content: space-between; align-items: baseline; }
+.mcplus-box h2 small { font-size: 11px; font-weight: normal; opacity: 0.8; margin-right: 6px; }
+.mcplus-controls { display: flex; align-items: center; gap: 4px; padding: 6px 8px 2px; }
+.mcplus-controls button { background: #34495a; color: #eee; border: 1px solid #4c6476; border-radius: 3px;
+  font: 12px monospace; padding: 1px 7px; cursor: pointer; }
+.mcplus-controls button:disabled { opacity: 0.4; cursor: default; }
+.mcplus-controls input[type=range] { flex: 1; min-width: 60px; accent-color: rgb(236, 147, 0); }
+.mcplus-pos { color: #ccc; white-space: nowrap; min-width: 9ch; text-align: right; }
+.mcplus-status { padding: 0 8px; color: #9aa7b3; min-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcplus-status.warn { color: #ffcb6b; }
+.mcplus-list { height: 160px; overflow: auto; margin: 2px 8px 8px; border-top: 1px solid #3a4c5a; resize: vertical; }
+.mcplus-row { display: flex; gap: 8px; white-space: pre; cursor: pointer; color: #ddd; padding: 0 3px; }
+.mcplus-row:hover { background: rgba(255, 255, 255, 0.06); }
+.mcplus-row.cur { background: rgba(236, 147, 0, 0.28); color: #fff; }
+.mcplus-row.future { opacity: 0.45; }
+.mcplus-row .seq { color: #7f8c99; min-width: 5ch; text-align: right; }
+.mcplus-row .what { min-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
+.mcplus-row .chg { color: #ffcb6b; overflow: hidden; text-overflow: ellipsis; }
+.mcplus-legend { display: inline-block; width: 9px; height: 9px; margin: 0 3px 0 8px; vertical-align: middle; border: 1px solid rgba(0,0,0,.5); }
+`;
+
+export function injectStyles(extra = ""): HTMLStyleElement {
+  const el = document.createElement("style");
+  el.setAttribute(OURS, "");
+  el.textContent = CSS_TEXT + extra;
+  (document.head ?? document.documentElement).appendChild(el);
+  return el;
+}
+
+/** A style element whose rules are replaced wholesale (for dynamic per-id rules). */
+export function dynamicStyle(): (css: string) => void {
+  const el = document.createElement("style");
+  el.setAttribute(OURS, "");
+  (document.head ?? document.documentElement).appendChild(el);
+  let last = "";
+  return (css) => {
+    if (css !== last) el.textContent = last = css;
+  };
+}

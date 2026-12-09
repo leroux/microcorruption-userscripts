@@ -63,3 +63,15 @@ describe("installHooks", () => {
     expect(ready).toBe(1);
   });
 });
+
+test("transform can replace the result the caller sees", () => {
+  const target: any = {};
+  const seen: any[] = [];
+  installHooks(target, ["f"], {
+    transform: (_n, _a, r) => r * 10,
+    after: (_n, _a, r) => seen.push(r),
+  });
+  target.f = () => 4;
+  expect(target.f()).toBe(40);
+  expect(seen).toEqual([40]);
+});

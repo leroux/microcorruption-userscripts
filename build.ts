@@ -40,7 +40,37 @@ async function build() {
     for (const log of res.logs) console.error(log);
     return false;
   }
-  await Bun.write(`dist/${OUT}`, await res.outputs[0].text());
+  // The script must run in the page's own JS world to wrap window.msp430_*.
+  // With @grant none, Tampermonkey/Violentmonkey usually do that; if a
+  // manager runs us in an isolated sandbox instead (some Firefox setups),
+  // inject the code into the page with a <script> tag (the site's CSP allows it).
+  const bundle = (await res.outputs[0].text()).replace(/^\/\/ ==UserScript==[\s\S]*?==\/UserScript==\n/, "");
+  const wrapped = `${header}(function () {
+  function main() {
+${bundle}
+  }
+  var sandboxed =
+    (typeof unsafeWindow !== "undefined" && unsafeWindow !== window) ||
+    typeof window.wrappedJSObject !== "undefined";
+  if (!sandboxed) return main();
+  function inject() {
+    var s = document.createElement("script");
+    s.textContent = "(" + main.toString() + ")();";
+    (document.head || document.documentElement).appendChild(s);
+    s.remove();
+  }
+  // At document-start there may be no root element yet to attach to.
+  if (document.documentElement) inject();
+  else
+    new MutationObserver(function (_, o) {
+      if (document.documentElement) {
+        o.disconnect();
+        inject();
+      }
+    }).observe(document, { childList: true });
+})();
+`;
+  await Bun.write(`dist/${OUT}`, wrapped);
   console.log(`built dist/${OUT} in ${(performance.now() - t).toFixed(0)}ms`);
   return true;
 }

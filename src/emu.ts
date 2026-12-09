@@ -29,9 +29,9 @@ export const API_NAMES = [
 ] as const;
 
 export type ApiName = (typeof API_NAMES)[number];
-type Raw = Record<string, ((...args: any[]) => any) | undefined>;
+export type Raw = Record<string, ((...args: any[]) => any) | undefined>;
 
-/** CPU run state as reported by msp430_snapshot_all. */
+/** CPU run state as reported by msp430_snapshot_all / msp430_state (as a string). */
 export const CpuState = {
   Stopped: 0,
   Running: 1,
@@ -44,19 +44,22 @@ export interface Snapshot {
   state: number;
   steps: number;
   insn?: string;
+  /** Console output since the last snapshot. Reading it consumes it. */
   output?: string;
   unlocked?: boolean;
+  /** Why the CPU stopped, if it just did. Reading it consumes it. */
   reason?: string;
 }
 
+/** Thin wrappers over the unwrapped (unobserved) emulator functions. */
 export class Emu {
   constructor(private raw: Raw) {}
 
-  private call(name: ApiName, ...args: any[]): any {
+  call(name: ApiName, ...args: any[]): any {
     const fn = this.raw[name];
     if (!fn) throw new Error(`${name} not available yet`);
     const out = fn(...args);
-    return typeof out === "string" ? JSON.parse(out) : out;
+    return typeof out === "string" && /^[[{]/.test(out) ? JSON.parse(out) : out;
   }
 
   regs(cpu: string): number[] {
@@ -71,16 +74,31 @@ export class Emu {
     return mem;
   }
 
-  snapshot(cpu: string): Snapshot {
-    return this.call("msp430_snapshot_all", cpu).data;
+  /** Note: consumes pending output and stop reason. Use Session.snapshot instead. */
+  snapshotRaw(cpu: string): Snapshot {
+    const d = this.call("msp430_snapshot_all", cpu).data;
+    return { ...d, state: Number(d.state) };
   }
 
-  /** Disassembly of the instruction at addr, e.g. "4400:  3140 0044  mov\t#0x4400, sp". */
+  state(cpu: string): number {
+    return Number(this.call("msp430_state", cpu).data.state);
+  }
+
+  /** Disassembly at addr, e.g. "3140 0044      mov\t#0x4400, sp". */
   insnAt(cpu: string, addr: number): string | undefined {
     try {
       return this.call("msp430_insns", cpu, String(addr), "1", "1").data.insns[0];
     } catch {
       return undefined;
     }
+  }
+
+  setRegs(cpu: string, regs: number[]) {
+    this.call("msp430_setregs", cpu, JSON.stringify({ data: { regs } }));
+  }
+
+  /** Writes a little-endian word at addr (any alignment). */
+  writeWord(cpu: string, addr: number, val: number) {
+    this.call("msp430_updatememory", cpu, JSON.stringify({ data: { addr, val } }));
   }
 }

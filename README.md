@@ -4,33 +4,62 @@ A userscript that upgrades the [microcorruption.com](https://microcorruption.com
 
 **Install:** with [Violentmonkey](https://violentmonkey.github.io/) or [Tampermonkey](https://www.tampermonkey.net/), open
 [`dist/microcorruption-plus.user.js`](https://raw.githubusercontent.com/leroux/microcorruption-userscripts/main/dist/microcorruption-plus.user.js).
+Works in Firefox 140+ and Chrome 105+ (syntax and memory colouring use the CSS Custom Highlight API).
 
 ## Features
 
-- [x] Execution history: registers + memory diff recorded after every step / continue / reset
-- [ ] Highlight registers and memory changed by the last instruction
-- [ ] Time travel: step backwards, history timeline
-- [ ] Better disassembly syntax highlighting
-- [ ] Branch / jump arrows
-
-For now, open the browser console on a debugger page and run `mcplus.log()` to print recent history.
+- **Time travel.** A *History* box under "Current Instruction" lists every step, continue,
+  input and register/memory edit. Click a row, drag the timeline, or use ⏮ ◀ ▶ ⏭ to move
+  the CPU there. Rewinding is real: the emulator is reset and replayed to that point, so
+  registers, memory, the cycle counter, the I/O console and pending input prompts all match.
+  Stepping from an earlier point drops the old "future", like undo.
+  If exact replay isn't possible (very long history that was trimmed, or a level using
+  random numbers), registers and memory are restored directly and the box says so.
+  - Keyboard: **Alt+[** back, **Alt+]** forward.
+  - Debugger console: `back [n]`, `fwd [n]` (n in hex, like the site's other commands).
+- **Change highlighting.** Registers and memory bytes (hex and ASCII) changed by the last
+  step are amber; changes from the three steps before are blue. Hover a register to see its
+  previous value and when it last changed. (`pc` is not highlighted since it changes every step.)
+- **Syntax highlighting** of the disassembly and the current-instruction box: addresses,
+  opcode bytes, control flow, stack ops, compares, registers, immediates, absolute
+  addresses, symbols and strings each get their own colour.
+- **Branch arrows** in a gutter beside the disassembly: forward jumps grey, loops (backward)
+  purple. The jump at the current pc is drawn green if it will be taken given the flags in
+  `sr`, red dashed if not.
+- `mcplus` in the browser console: `mcplus.log()`, `mcplus.history`, `mcplus.rewind(i)`.
 
 ## How it works
 
 The emulator is Go compiled to WASM and runs in the page; it exposes its API as
-`window.msp430_*` functions that the React UI calls. The script installs
-accessors for those names at `document-start`, wraps each function as the WASM
-runtime defines it, and records state after any call that changes the CPU.
+`window.msp430_*` functions that the React UI calls. The script installs accessors for those
+names at `document-start` and wraps each function as the WASM runtime defines it:
+
+- After any call that changes the CPU, it records registers plus a byte diff of memory
+  (`src/session.ts`, `src/history.ts`).
+- `msp430_snapshot_all` hands out console output only once; the script forwards anything it
+  reads to the page and keeps a transcript so the console can be restored on rewind.
+- Rewind = `reset` + `stepn` to the recorded cycle counts (+ pc, since some instructions take
+  no cycles), re-sending input and edits at the right points (`src/replay.ts`). The page is
+  then redrawn through its own React callbacks (`src/ui/react.ts`).
+- Highlights use `CSS.highlights` ranges over the site's own text, and an SVG overlay for
+  arrows, so React's DOM is never rewritten.
+
+If a userscript manager runs scripts in an isolated sandbox, the script injects itself into
+the page with a `<script>` tag (the site's CSP allows inline scripts).
 
 ## Development
 
 ```sh
 bun install
-bun test            # unit tests
-bun run dev         # rebuild on change + serve http://localhost:8787/microcorruption-plus.user.js
-bun run fixture     # download a local copy of the site into e2e/.site (gitignored, for testing only)
-bun run e2e         # headless Chrome smoke test against the local copy
-bun run e2e:live    # same, against microcorruption.com
+bun test              # unit tests
+bun run dev           # rebuild on change + serve http://localhost:8787/microcorruption-plus.user.js
+bun run fixture       # download a local copy of the site into e2e/.site (gitignored, testing only)
+bun run e2e           # browser tests (headless Chrome) against the local copy
+bun run e2e:live      # same, against microcorruption.com
+BROWSER=firefox bun run e2e   # in Firefox (first: bunx playwright-core install firefox)
+SANDBOX=1 bun run e2e         # exercise the sandboxed-manager injection path
+bun e2e/shots.ts out/ # screenshots of each pane
 ```
 
+The browser tests accept the site's license prompt (educational use) on the repo owner's behalf.
 The site's content is © NCC Group; the local copy is only for testing and is not redistributed.

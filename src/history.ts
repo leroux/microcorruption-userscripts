@@ -12,7 +12,7 @@ export interface Entry {
   /** Memory changes from the previous entry to this one. */
   memDiff: MemDiff;
   /** Free-form extras (instruction text, step count, ...). */
-  meta: Record<string, unknown>;
+  meta: Record<string, any>;
   time: number;
 }
 
@@ -22,15 +22,19 @@ export interface HistoryOptions {
 }
 
 /**
- * Stores a sequence of CPU states compactly: the full memory image only for
- * the newest entry, and a byte diff per entry to walk back in time.
+ * A sequence of CPU states plus a cursor marking which one the CPU is in now.
+ * Stored compactly: the full memory image only for the newest entry, and a
+ * byte diff per entry to walk back in time. Moving the cursor back keeps the
+ * later entries (so you can go forward again) until a new state is recorded,
+ * which drops them, like undo/redo.
  */
 export class History {
   entries: Entry[] = [];
+  cursor = -1;
   private head: Uint8Array | null = null;
   private nextSeq = 0;
   private limit: number;
-  private listeners = new Set<(e: Entry | null) => void>();
+  private listeners = new Set<() => void>();
 
   constructor(opts: HistoryOptions = {}) {
     this.limit = opts.limit ?? 200_000;
@@ -44,18 +48,38 @@ export class History {
     return this.entries[this.entries.length - 1];
   }
 
-  /** Record a new state. Returns null (and records nothing) if it equals the latest. */
-  record(reason: string, regs: number[], mem: Uint8Array, meta: Record<string, unknown> = {}): Entry | null {
-    const prev = this.latest;
+  /** The entry the CPU is currently at. */
+  get current(): Entry | undefined {
+    return this.entries[this.cursor];
+  }
+
+  get atLatest() {
+    return this.cursor === this.entries.length - 1;
+  }
+
+  /**
+   * Record a new state after the cursor. Returns null (and records nothing) if
+   * it equals the current state, unless `force` is set.
+   */
+  record(
+    reason: string,
+    regs: number[],
+    mem: Uint8Array,
+    meta: Record<string, unknown> = {},
+    opts: { force?: boolean } = {},
+  ): Entry | null {
+    const prev = this.current;
     let memDiff = EMPTY_DIFF;
     let changedRegs: number[] = [];
-    if (prev && this.head) {
-      memDiff = diffBytes(this.head, mem);
+    const base = prev ? (this.atLatest ? this.head! : this.memoryAt(this.cursor)) : null;
+    if (prev && base) {
+      memDiff = diffBytes(base, mem);
       for (let i = 0; i < 16; i++) if (prev.regs[i] !== regs[i]) changedRegs.push(i);
-      if (memDiff.addrs.length === 0 && changedRegs.length === 0) return null;
+      if (!opts.force && memDiff.addrs.length === 0 && changedRegs.length === 0) return null;
     }
+    if (!this.atLatest) this.entries.splice(this.cursor + 1);
     const entry: Entry = {
-      seq: this.nextSeq++,
+      seq: prev ? prev.seq + 1 : this.nextSeq,
       reason,
       regs: regs.slice(0, 16),
       changedRegs,
@@ -63,6 +87,7 @@ export class History {
       meta,
       time: Date.now(),
     };
+    this.nextSeq = entry.seq + 1;
     this.entries.push(entry);
     this.head = mem.slice();
     if (this.entries.length > this.limit) {
@@ -70,15 +95,23 @@ export class History {
       // The oldest kept entry has no predecessor any more.
       this.entries[0] = { ...this.entries[0], changedRegs: [], memDiff: EMPTY_DIFF };
     }
-    this.emit(entry);
+    this.cursor = this.entries.length - 1;
+    this.emit();
     return entry;
+  }
+
+  setCursor(i: number): void {
+    if (this.entries.length === 0) return;
+    this.cursor = Math.max(0, Math.min(this.entries.length - 1, i));
+    this.emit();
   }
 
   clear(): void {
     this.entries = [];
+    this.cursor = -1;
     this.head = null;
     this.nextSeq = 0;
-    this.emit(null);
+    this.emit();
   }
 
   regsAt(i: number): number[] {
@@ -93,16 +126,23 @@ export class History {
     return mem;
   }
 
-  /** Called with each new entry, or null when history is cleared. */
-  subscribe(fn: (e: Entry | null) => void): () => void {
+  /** Up to n entries before the cursor, newest first. */
+  recent(n: number): Entry[] {
+    const out: Entry[] = [];
+    for (let j = this.cursor - 1; j >= 0 && out.length < n; j--) out.push(this.entries[j]);
+    return out;
+  }
+
+  /** Called whenever entries or the cursor change. */
+  subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   }
 
-  private emit(e: Entry | null) {
+  private emit() {
     for (const fn of this.listeners) {
       try {
-        fn(e);
+        fn();
       } catch (err) {
         console.error("[mc+] history listener failed", err);
       }

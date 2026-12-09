@@ -1,66 +1,53 @@
 import { API_NAMES, Emu } from "./emu";
-import { History, type Entry } from "./history";
 import { installHooks } from "./hook";
-import { Recorder } from "./recorder";
+import { Session } from "./session";
+import { onPageChange } from "./ui/dom";
+import { refreshArrows, refreshChanges, refreshSyntax } from "./ui/features";
+import { HistoryPanel, describeEntry, installShortcuts } from "./ui/panel";
+import { ReactBridge } from "./ui/react";
+import { CHANGE, injectStyles } from "./ui/styles";
 
-const hex4 = (n: number) => n.toString(16).padStart(4, "0");
-const REG_NAMES = ["pc", "sp", "sr", "cg", ...Array.from({ length: 12 }, (_, i) => `r${i + 4}`)];
+let session: Session | null = null;
 
-const history = new History();
-let recorder: Recorder | null = null;
-
+// Must run before the WASM runtime defines window.msp430_* (document-start).
 const hooks = installHooks(window, [...API_NAMES], {
-  after: (name, args, result) => recorder?.onCall(name, args, result),
+  transform: (name, _args, result) => (name === "msp430_snapshot_all" && session ? session.transformSnapshot(result) : result),
+  after: (name, args, result) => session?.onCall(name, args, result),
   onReady: () => console.info("[mc+] emulator API hooked"),
 });
-const emu = new Emu(hooks.raw);
-recorder = new Recorder(emu, history);
+session = new Session(new Emu(hooks.raw), new ReactBridge());
+const s = session;
 
-/** Human-readable summary of one history entry. */
-function describe(e: Entry): string {
-  const regs = e.changedRegs.map((i) => `${REG_NAMES[i]}=${hex4(e.regs[i])}`).join(" ");
-  const d = e.memDiff;
-  const mem = Array.from(d.addrs.slice(0, 16), (a, i) => `${hex4(a)}:${d.before[i].toString(16).padStart(2, "0")}→${d.after[i].toString(16).padStart(2, "0")}`).join(" ");
-  const more = d.addrs.length > 16 ? ` (+${d.addrs.length - 16})` : "";
-  return `#${e.seq} ${e.reason}  ${regs}${mem ? "  mem " + mem + more : ""}  next: ${e.meta.next ?? "?"}`;
-}
-
-// Console API for poking at things until the UI exists.
+// Console API for poking at things.
 (window as any).mcplus = {
-  history,
-  emu,
+  session: s,
+  history: s.history,
+  emu: s.emu,
   raw: hooks.raw,
-  recorder,
-  describe,
-  /** Print the last n entries. */
+  rewind: (i: number) => s.rewind(i),
+  /** Print the last n history entries. */
   log(n = 10) {
-    for (const e of history.entries.slice(-n)) console.log(describe(e));
+    const e = s.history.entries;
+    for (let j = Math.max(0, e.length - n); j < e.length; j++) {
+      const d = describeEntry(e, j);
+      console.log(`#${e[j].seq} ${d.what}  ${d.chg}`);
+    }
   },
 };
 
-// Minimal status badge so it's obvious the script is running.
-function mountBadge() {
-  const el = document.createElement("div");
-  el.id = "mcplus-badge";
-  el.title = "Microcorruption+ — history entries recorded (mcplus.log() in console)";
-  Object.assign(el.style, {
-    position: "fixed",
-    right: "8px",
-    bottom: "8px",
-    zIndex: "99999",
-    font: "11px ui-monospace, monospace",
-    padding: "3px 7px",
-    borderRadius: "4px",
-    background: "rgba(20,30,40,.85)",
-    color: "#9fd",
-    pointerEvents: "none",
+function start() {
+  injectStyles(`:root { --mcplus-last: ${CHANGE.last}; --mcplus-recent: ${CHANGE.recent}; }`);
+  const panel = new HistoryPanel(s);
+  installShortcuts(panel, s);
+  const refresh = onPageChange(() => {
+    if (!document.getElementById("asmbox")) return; // not on a debugger page
+    panel.mount();
+    refreshSyntax();
+    refreshChanges(s);
+    refreshArrows(s);
   });
-  const render = (e: Entry | null) => {
-    el.textContent = e ? `MC+ ${history.length} • ${e.reason}` : "MC+ ready";
-  };
-  render(history.latest ?? null);
-  history.subscribe(render);
-  document.body.appendChild(el);
+  s.history.subscribe(refresh);
 }
-if (document.body) mountBadge();
-else document.addEventListener("DOMContentLoaded", mountBadge, { once: true });
+
+if (document.body) start();
+else document.addEventListener("DOMContentLoaded", start, { once: true });

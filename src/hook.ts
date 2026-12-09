@@ -2,6 +2,8 @@ type Fn = (...args: any[]) => any;
 
 export interface HookHandlers {
   before?: (name: string, args: any[]) => void;
+  /** May replace the value the page receives. Runs before `after`. */
+  transform?: (name: string, args: any[], result: any) => any;
   after?: (name: string, args: any[], result: any) => void;
   /** Called once, when every hooked name has been defined. */
   onReady?: () => void;
@@ -40,7 +42,16 @@ export function installHooks(target: any, names: string[], h: HookHandlers): Hoo
   const wrap = (name: string, fn: Fn): Fn =>
     function (this: unknown, ...args: any[]) {
       if (h.before) safe(name, () => h.before!(name, args));
-      const result = fn.apply(this, args);
+      let result = fn.apply(this, args);
+      if (h.transform) {
+        const r0 = result;
+        try {
+          result = h.transform(name, args, r0);
+        } catch (err) {
+          console.error(`[mc+] ${name} transform failed`, err);
+          result = r0;
+        }
+      }
       if (h.after) safe(name, () => h.after!(name, args, result));
       return result;
     };
