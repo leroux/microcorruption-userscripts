@@ -11,6 +11,8 @@ export interface Debugger {
   /** Evaluate in the page with `m` = window.mcplus. */
   mc<T>(fn: string): Promise<T>;
   close(): Promise<void>;
+  /** Queue the text to type into the next prompt() dialog. */
+  answer(text: string): void;
 }
 
 export async function openDebugger(opts: { live?: boolean; level?: string } = {}): Promise<Debugger> {
@@ -32,7 +34,9 @@ export async function openDebugger(opts: { live?: boolean; level?: string } = {}
   const page = await browser.newPage({ viewport: { width: 1400, height: 1100 } });
   // The site asks to accept its license (educational use) on first visit;
   // the repo owner has agreed to it for automated testing.
-  page.on("dialog", (d) => d.accept());
+  // Prompts (our name/comment editors) take queued answers from answer().
+  const answers: string[] = [];
+  page.on("dialog", (d) => (d.type() === "prompt" && answers.length ? d.accept(answers.shift()) : d.accept()));
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e) + (process.env.STACKS ? "\n" + (e.stack ?? "") : "")));
   page.on("console", (m) => {
@@ -66,6 +70,7 @@ export async function openDebugger(opts: { live?: boolean; level?: string } = {}
       await page.waitForTimeout(wait);
     },
     mc: (fn) => page.evaluate(`(() => { const m = window.mcplus; return (${fn}); })()`),
+    answer: (text) => void answers.push(text),
     async close() {
       await browser.close();
       server?.stop(true);

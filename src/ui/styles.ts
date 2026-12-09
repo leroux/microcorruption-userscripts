@@ -37,6 +37,22 @@ ${Object.entries(SYNTAX)
 ::highlight(mc-retslot) { color: #3ddc84; text-decoration: underline 1px #3ddc84; }
 ::highlight(mc-retbad) { background-color: rgba(255, 50, 50, 0.75); color: #fff; }
 
+/* user names and comments */
+::highlight(mc-name) { color: #ffe08a; text-decoration: underline dotted 1px rgba(255, 224, 138, 0.6); }
+::highlight(mc-name-mem) { text-decoration: underline 1px #ffe08a; }
+#asmbox pre[data-mcplus-comment]::after, #insndecoded[data-mcplus-comment]::after {
+  content: "  ; " attr(data-mcplus-comment); color: #8fbf7f; font-style: italic; white-space: pre;
+}
+#asmbox pre[data-mcplus-label]::before { content: attr(data-mcplus-label) ":\A"; color: ${SYNTAX.label}; white-space: pre; }
+.mcplus-menu {
+  position: fixed; z-index: 10000; display: flex; flex-direction: column; min-width: 200px; padding: 3px;
+  background: #1d2630; border: 1px solid #4a5a6a; border-radius: 4px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+}
+.mcplus-menu button {
+  all: unset; padding: 4px 10px; font: 12px/18px monospace; color: #e8e8e8; white-space: pre; cursor: pointer; border-radius: 2px;
+}
+.mcplus-menu button:hover, .mcplus-menu button:focus { background: #33475b; }
+
 /* current instruction in the listing (the site marks it with inline red) */
 #asmbox .insn[style*="red"] { background: rgba(255, 80, 80, 0.16); box-shadow: inset 2px 0 #ff5050; }
 

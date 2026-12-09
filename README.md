@@ -28,6 +28,18 @@ Works in Firefox 140+ and Chrome 105+ (syntax and memory colouring use the CSS C
   - In the memory dump, each frame's bytes are tinted and saved return addresses underlined
     green. If a tracked return address gets overwritten (a classic overflow), it turns red in
     the dump and the Call Stack box, and the History row of the `ret` that uses it is flagged.
+- **Names and comments**, IDA style, saved per level in your browser:
+  - Hover an operand, label or memory byte and press **Alt+N** to name it, or **Alt+;** to
+    comment that instruction. Plain **N** / **;** work too when the console isn't focused, and
+    right-click opens a menu with the same actions (shift+right-click for the browser's menu).
+  - Naming an address (`2400` → `password`) shows it everywhere: `#password`, `&password`,
+    `password(r15)`, jump and call targets, the current instruction, register tooltips
+    (`r15 → password+0x4`) and an underline in the memory dump. Renaming a function renames
+    its label, every `<label+off>` reference and the call stack.
+  - Stack variables (`-0x4(r4)`, `0x2(sp)`) are named per function.
+  - Console: `name 2400 password`, `name main:-0x4(r4) flag`, `name password` (removes it),
+    `comment 4458 load the buffer`, `notes` (list), `notes export`, `notes import {...}`,
+    `notes clear`.
 - **Three-column layout** that fits the window without page scrolling: disassembly | registers,
   memory, call stack | current instruction, history, consoles. Toggle with the `▥ 3 col`
   button in the History header (remembered; only on screens ≥ 1100×600).

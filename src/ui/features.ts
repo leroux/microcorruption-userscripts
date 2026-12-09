@@ -1,6 +1,7 @@
 import type { Session } from "../session";
 import { assignLanes, branchTaken, memColumns, parseBranch, tokenize, type TokenType } from "./asm";
 import { OURS, textRange } from "./dom";
+import { origText } from "./notes-ui";
 import { dynamicStyle } from "./styles";
 
 const hasHighlights = typeof CSS !== "undefined" && "highlights" in CSS && typeof (globalThis as any).Highlight === "function";
@@ -139,7 +140,7 @@ export function refreshArrows(session: Session) {
   const cur = session.history.current;
   const pc = cur?.regs[0] ?? -1;
   const sr = cur?.regs[2] ?? 0;
-  const key = rows.length + ":" + pc + ":" + sr + ":" + box.scrollHeight + ":" + rows.map((r) => r.textContent).join("|").length;
+  const key = rows.length + ":" + pc + ":" + sr + ":" + box.scrollHeight + ":" + rows.map((r) => origText(r.querySelector("pre") ?? r)).join("|").length;
   let svg = box.querySelector<SVGSVGElement>(`:scope > svg[${OURS}]`);
   if (svg && key === arrowsKey) return;
   arrowsKey = key;
@@ -147,7 +148,7 @@ export function refreshArrows(session: Session) {
   const index = new Map<number, number>();
   rows.forEach((r, i) => index.set(parseInt(r.id.slice(4), 16), i));
   const branches = rows
-    .map((r, i) => ({ i, b: parseBranch(r.textContent ?? "") }))
+    .map((r, i) => ({ i, b: parseBranch(origText(r.querySelector("pre") ?? r)) }))
     .filter((x): x is { i: number; b: NonNullable<typeof x.b> } => !!x.b && index.has(x.b.to) && index.get(x.b.to) !== x.i);
   const lanes = assignLanes(branches.map((x) => ({ a: x.i, b: index.get(x.b.to)! }))).map((l) => Math.min(l, MAX_LANES - 1));
   const used = branches.length ? Math.max(...lanes) + 1 : 0;

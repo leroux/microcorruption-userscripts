@@ -39,4 +39,12 @@ export class ReactBridge implements PageUi {
     p.setCpuDisplayUpdate(true);
     return true;
   }
+
+  /** Append lines to the debugger console, the way the site's own commands do. */
+  print(text: string): boolean {
+    const p = findProps(document.querySelector(".textentrywrap"), ["setText"]);
+    if (!p) return false;
+    p.setText((t: string) => t + "\n" + text);
+    return true;
+  }
 }
