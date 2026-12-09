@@ -1,0 +1,17 @@
+{
+  "name": "microcorruption-plus",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun run build.ts",
+    "dev": "bun run build.ts --watch --serve",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "playwright-core": "^1.65.2",
+    "typescript": "^5.6.0"
+  }
+}
