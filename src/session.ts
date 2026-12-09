@@ -1,4 +1,5 @@
 import { CpuState, Emu, type Snapshot } from "./emu";
+import { EMPTY_LISTING, updateFrames, type Executed, type Listing } from "./frames";
 import { History } from "./history";
 import { replay, type Action, type Machine, type Waypoint } from "./replay";
 
@@ -57,6 +58,8 @@ export class Session {
   /** True while we drive the emulator ourselves (replay). */
   private busy = false;
   lastRewind: RewindResult | null = null;
+  /** Current disassembly listing (for frame tracking); set by the UI. */
+  listing: Listing = EMPTY_LISTING;
 
   constructor(
     public emu: Emu,
@@ -145,6 +148,9 @@ export class Session {
     const snap = this.snapshot(cpu);
     const regs = this.emu.regs(cpu);
     const mem = this.emu.memory(cpu);
+    const prev = reason === "reset" ? undefined : this.history.current;
+    const executed = reason === "step" && prev ? parseExecuted(prev.regs[0], prev.meta.next) : null;
+    const fr = updateFrames(this.listing, prev ? (prev.meta.frames ?? null) : [], executed, prev?.regs[1] ?? 0, regs, mem);
     return this.history.record(
       reason,
       regs,
@@ -156,6 +162,8 @@ export class Session {
         unlocked: snap.unlocked || undefined,
         outLen: this.transcript.length,
         action,
+        frames: fr.frames,
+        badReturn: fr.badReturn,
         /** The instruction PC now points at (the next one to execute). */
         next: this.emu.insnAt(cpu, regs[0]),
       },
@@ -257,6 +265,13 @@ export class Session {
     }
     this.emu.setRegs(cpu, regs);
   }
+}
+
+/** The instruction that ran, from the disassembly recorded before it ("b012 c645      call\t#0x45c6"). */
+function parseExecuted(pc: number, insn: unknown): Executed | null {
+  const m = /^((?:[0-9a-f]{4} ?){1,3})\s+([a-z]+(?:\.[bw])?)/i.exec(String(insn ?? ""));
+  if (!m) return null;
+  return { pc, mnemonic: m[2].toLowerCase(), len: m[1].trim().split(/\s+/).length * 2 };
 }
 
 function parseSnapshot(result: unknown, wantObject = false): any {

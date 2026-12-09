@@ -34,7 +34,8 @@ check("reconstructed memory matches emulator", rec.memOk);
 check("stopped at breakpoint 4438", rec.pc === 0x4438, rec.pc);
 
 // ---- UI is present
-check("history panel mounted", (await page.locator(".mcplus-box").count()) === 1);
+check("history panel mounted", (await page.locator(".mcplus-history").count()) === 1);
+check("call stack box mounted", (await page.locator(".mcplus-callstack").count()) === 1);
 check("branch arrows drawn", (await page.locator("#asmbox svg[data-mcplus] path.br").count()) > 3);
 check(
   "syntax highlights registered",
@@ -91,6 +92,50 @@ const again = await io();
 check("rewinding to the end restores the I/O console", again === end, { again, end });
 check("…and replay was exact", (await page.locator(".mcplus-status").innerText()).includes("exactly"));
 check("history length unchanged by rewinds", (await d.mc<number>("m.history.length")) === n);
+
+// ---- frames
+await d.cmd("reset", 400);
+await d.cmd("break 458a");
+await d.cmd("c", 1500);
+const frameRows = () => page.locator(".mcplus-frame .fn").allInnerTexts();
+let fns = await frameRows();
+check("call stack at getsn: getsn ← main (found by scanning)", fns[0] === "~getsn" && fns.includes("main"), fns);
+for (let i = 0; i < 4; i++) await d.cmd("s", 200); // push r14, push r15, push #0x2, call INT
+fns = await frameRows();
+check("stepping into INT pushes an exact frame", fns[0] === "INT" && fns[1].replace("~", "") === "getsn", fns);
+check("return slots marked in the memory dump", await page.evaluate(() => (CSS as any).highlights.get("mc-retslot")?.size > 0));
+await d.cmd("unbreak 458a");
+// putchar's INT call needs no input, so we can single-step through its ret
+await d.cmd("reset", 400);
+await d.cmd("break 4558"); // call #0x4536 <INT> inside putchar
+await d.cmd("c", 1500);
+await d.cmd("s", 300); // into INT: exact frame
+fns = await frameRows();
+check("stepping into putchar's INT call: INT ← putchar", fns[0] === "INT" && fns[1].replace("~", "") === "putchar", fns);
+// clobber INT's return address the way the page's "let" command would
+const slot = await d.mc<number>("m.history.current.meta.frames[0].retSlot");
+await page.evaluate((a) => {
+  const w = window as any;
+  w.msp430_updatememory(w.mcplus.session.cpu, JSON.stringify({ data: { addr: a, val: 0x4141 } }));
+}, slot);
+await page.waitForTimeout(300);
+check("overwritten return address flagged in call stack", (await page.locator(".mcplus-frame-ret.bad").count()) === 1, await page.locator(".mcplus-frames").innerText());
+check("…and in the memory dump", await page.evaluate(() => (CSS as any).highlights.get("mc-retbad")?.size > 0));
+let bad = false;
+for (let i = 0; i < 20 && !bad; i++) {
+  await d.cmd("s", 150);
+  bad = (await page.locator(".mcplus-row .chg.bad").count()) > 0;
+}
+check("history flags the ret to the clobbered address", bad, await page.locator(".mcplus-row").last().innerText());
+check("pc is the clobbered value", (await domPc()).includes("4141"), await domPc());
+await d.cmd("unbreak 4558");
+
+// ---- layout fits the window
+const fit = await page.evaluate(() => ({
+  scroll: document.documentElement.scrollHeight - window.innerHeight,
+  grid: getComputedStyle(document.querySelector("#main_content > .wrap")!).display,
+}));
+check("3-column layout fits without page scrolling", fit.grid === "grid" && fit.scroll <= 2, fit);
 
 check("no page errors", d.errors.length === 0, d.errors);
 await d.close();

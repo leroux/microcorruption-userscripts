@@ -17,6 +17,20 @@ Works in Firefox 140+ and Chrome 105+ (syntax and memory colouring use the CSS C
   random numbers), registers and memory are restored directly and the box says so.
   - Keyboard: **Alt+[** back, **Alt+]** forward.
   - Debugger console: `back [n]`, `fwd [n]` (n in hex, like the site's other commands).
+- **Call stack.** A *Call Stack* box lists frames innermost first (`INT ← putchar ← printf ← main`),
+  each with its stack byte range and where it returns to (`returns to printf+0x7c (4642) via [41f6]`).
+  Click a frame to scroll the disassembly to its code and the memory dump to its bytes. A line
+  at the bottom shows which registers point into which frame (`sp→#0+0  r4→#2+10`), and the
+  same appears in register tooltips.
+  - Frames are tracked exactly while single-stepping (each `call`/`ret` is seen); after a
+    `continue` or step over, new frames are found by scanning the stack for words that point
+    just after a `call` (shown with `~`).
+  - In the memory dump, each frame's bytes are tinted and saved return addresses underlined
+    green. If a tracked return address gets overwritten (a classic overflow), it turns red in
+    the dump and the Call Stack box, and the History row of the `ret` that uses it is flagged.
+- **Three-column layout** that fits the window without page scrolling: disassembly | registers,
+  memory, call stack | current instruction, history, consoles. Toggle with the `▥ 3 col`
+  button in the History header (remembered; only on screens ≥ 1100×600).
 - **Change highlighting.** Registers and memory bytes (hex and ASCII) changed by the last
   step are amber; changes from the three steps before are blue. Hover a register to see its
   previous value and when it last changed. (`pc` is not highlighted since it changes every step.)

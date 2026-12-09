@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microcorruption+
 // @namespace    https://github.com/leroux/microcorruption-userscripts
-// @version      0.2.0
+// @version      0.3.0
 // @description  Debugger upgrades for microcorruption.com: execution history / time travel, change highlighting, and more.
 // @match        https://microcorruption.com/*
 // @run-at       document-start
@@ -150,6 +150,123 @@
     }
     checkReady();
     return { raw };
+  }
+
+  // src/frames.ts
+  var ROW = /^([0-9a-f]{4}):\s{2}((?:[0-9a-f]{4} ?){1,3})\s+([a-z]+(?:\.[bw])?)/i;
+  function parseListing(rows, labelRows) {
+    const insns = new Map;
+    let stackTop = 17408;
+    let sawTop = false;
+    for (const text of rows) {
+      const m = ROW.exec(text);
+      if (!m)
+        continue;
+      const addr = parseInt(m[1], 16);
+      const len = m[2].trim().split(/\s+/).length * 2;
+      const mnemonic = m[3].toLowerCase();
+      insns.set(addr, { addr, len, mnemonic, text });
+      const sp = /mov\s+#0x([0-9a-f]+),\s*sp\b/i.exec(text);
+      if (sp && !sawTop) {
+        stackTop = parseInt(sp[1], 16);
+        sawTop = true;
+      }
+    }
+    const labels = [];
+    for (const t of labelRows) {
+      const m = /^([0-9a-f]{4})\s+(?:<([^>]+)>|(\S+?):?\s*$)/i.exec(t.trim());
+      if (m)
+        labels.push({ addr: parseInt(m[1], 16), name: m[2] ?? m[3] });
+    }
+    labels.sort((a, b) => a.addr - b.addr);
+    return { insns, labels, stackTop };
+  }
+  var EMPTY_LISTING = { insns: new Map, labels: [], stackTop: 17408 };
+  function symbolize(l, addr) {
+    let best;
+    for (const lab of l.labels) {
+      if (lab.addr <= addr)
+        best = lab;
+      else
+        break;
+    }
+    if (!best || best.name.startsWith("."))
+      return addr.toString(16).padStart(4, "0");
+    const off = addr - best.addr;
+    return off ? `${best.name}+0x${off.toString(16)}` : best.name;
+  }
+  function callBefore(l, retAddr) {
+    for (const back of [4, 2, 6]) {
+      const i = l.insns.get(retAddr - back & 65535);
+      if (i && i.len === back && i.mnemonic === "call")
+        return i;
+    }
+    return;
+  }
+  var word = (mem, a) => mem[a & 65535] | mem[a + 1 & 65535] << 8;
+  function scanStack(l, mem, from, to) {
+    const out = [];
+    for (let a = from & ~1;a + 1 < to; a += 2) {
+      const w = word(mem, a);
+      const call = callBefore(l, w);
+      if (call)
+        out.push({ retSlot: a, retAddr: w, callSite: call.addr, exact: false });
+    }
+    return out;
+  }
+  function updateFrames(l, prev, executed, prevSp, regs, mem) {
+    const sp = regs[1];
+    const pc = regs[0];
+    let frames = (prev ?? []).slice();
+    let badReturn;
+    if (executed?.mnemonic === "call" && sp === (prevSp - 2 & 65535) && word(mem, sp) === (executed.pc + executed.len & 65535)) {
+      frames = frames.filter((f) => f.retSlot > sp);
+      frames.unshift({ retSlot: sp, retAddr: word(mem, sp), callSite: executed.pc, exact: true });
+      return { frames };
+    }
+    if (executed && (executed.mnemonic === "ret" || executed.mnemonic === "reti")) {
+      const popped = frames.find((f) => f.retSlot === (sp - 2 & 65535));
+      if (popped && popped.exact && pc !== popped.retAddr)
+        badReturn = { expected: popped.retAddr, actual: pc };
+    }
+    frames = frames.filter((f) => f.retSlot >= sp && sp !== 0);
+    if (!executed || prev === null) {
+      const limit = frames.length ? frames[0].retSlot : l.stackTop;
+      if (sp !== 0 && sp < limit)
+        frames = [...scanStack(l, mem, sp, limit), ...frames];
+    }
+    return { frames, badReturn };
+  }
+  function viewFrames(l, frames, regs, mem) {
+    const sp = regs[1];
+    if (sp === 0)
+      return [];
+    const out = [];
+    let lo = sp;
+    let at = regs[0];
+    for (const f of frames) {
+      const cur = word(mem, f.retSlot);
+      out.push({
+        depth: out.length,
+        fn: symbolize(l, at).replace(/\+0x[0-9a-f]+$/, ""),
+        at,
+        lo,
+        hi: f.retSlot + 2,
+        retSlot: f.retSlot,
+        retAddr: f.retAddr,
+        callSite: f.callSite,
+        exact: f.exact,
+        clobbered: f.exact && cur !== f.retAddr ? cur : undefined
+      });
+      lo = f.retSlot + 2;
+      at = f.retAddr;
+    }
+    out.push({ depth: out.length, fn: symbolize(l, at).replace(/\+0x[0-9a-f]+$/, ""), at, lo, hi: Math.max(lo, l.stackTop), exact: true });
+    return out;
+  }
+  function locate(views, addr) {
+    const f = views.find((v) => addr >= v.lo && addr < v.hi);
+    return f ? { frame: f, offset: addr - f.lo } : undefined;
   }
 
   // src/diff.ts
@@ -377,6 +494,7 @@
     pending = null;
     busy = false;
     lastRewind = null;
+    listing = EMPTY_LISTING;
     constructor(emu, ui = null) {
       this.emu = emu;
       this.ui = ui;
@@ -456,6 +574,9 @@
       const snap = this.snapshot(cpu);
       const regs = this.emu.regs(cpu);
       const mem = this.emu.memory(cpu);
+      const prev = reason === "reset" ? undefined : this.history.current;
+      const executed = reason === "step" && prev ? parseExecuted(prev.regs[0], prev.meta.next) : null;
+      const fr = updateFrames(this.listing, prev ? prev.meta.frames ?? null : [], executed, prev?.regs[1] ?? 0, regs, mem);
       return this.history.record(reason, regs, mem, {
         steps: snap.steps,
         state: snap.state,
@@ -463,6 +584,8 @@
         unlocked: snap.unlocked || undefined,
         outLen: this.transcript.length,
         action,
+        frames: fr.frames,
+        badReturn: fr.badReturn,
         next: this.emu.insnAt(cpu, regs[0])
       }, { force: !!action });
     }
@@ -554,6 +677,12 @@
       }
       this.emu.setRegs(cpu, regs);
     }
+  }
+  function parseExecuted(pc, insn) {
+    const m = /^((?:[0-9a-f]{4} ?){1,3})\s+([a-z]+(?:\.[bw])?)/i.exec(String(insn ?? ""));
+    if (!m)
+      return null;
+    return { pc, mnemonic: m[2].toLowerCase(), len: m[1].trim().split(/\s+/).length * 2 };
   }
   function parseSnapshot(result, wantObject = false) {
     try {
@@ -810,6 +939,11 @@ ${Object.entries(SYNTAX).map(([k, c]) => `::highlight(mc-${k}) { color: ${c}; }`
 `)}
 ::highlight(mc-mem-last) { background-color: ${CHANGE.last}; color: #fff; }
 ::highlight(mc-mem-recent) { background-color: ${CHANGE.recent}; }
+/* stack frames in the memory dump */
+::highlight(mc-frame-a) { background-color: rgba(0, 185, 160, 0.13); }
+::highlight(mc-frame-b) { background-color: rgba(199, 146, 234, 0.16); }
+::highlight(mc-retslot) { color: #3ddc84; text-decoration: underline 1px #3ddc84; }
+::highlight(mc-retbad) { background-color: rgba(255, 50, 50, 0.75); color: #fff; }
 
 /* current instruction in the listing (the site marks it with inline red) */
 #asmbox .insn[style*="red"] { background: rgba(255, 80, 80, 0.16); box-shadow: inset 2px 0 #ff5050; }
@@ -848,6 +982,21 @@ ${Object.entries(SYNTAX).map(([k, c]) => `::highlight(mc-${k}) { color: ${c}; }`
 .mcplus-row .seq { color: #7f8c99; min-width: 5ch; text-align: right; }
 .mcplus-row .what { min-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
 .mcplus-row .chg { color: #ffcb6b; overflow: hidden; text-overflow: ellipsis; }
+/* call stack */
+.mcplus-frames { overflow: auto; padding: 4px 8px; min-height: 40px; }
+.mcplus-frame { display: flex; gap: 10px; white-space: pre; cursor: pointer; color: #ddd; padding: 0 3px; }
+.mcplus-frame:hover { background: rgba(255, 255, 255, 0.06); }
+.mcplus-frame .d { color: #7f8c99; min-width: 3ch; text-align: right; }
+.mcplus-frame .fn { color: #d4b46a; min-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
+.mcplus-frame .at { color: #82aaff; }
+.mcplus-frame .rng { color: #9aa7b3; }
+.mcplus-frame.bad .fn { color: #ff6b6b; }
+.mcplus-frame-ret { color: #7f8c99; padding-left: calc(3ch + 13px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcplus-frame-ret.bad { color: #ff6b6b; font-weight: bold; }
+.mcplus-frame-regs { padding: 2px 8px 6px; color: #82aaff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid #3a4c5a; min-height: 18px; }
+.mcplus-layout-toggle { background: rgba(0,0,0,.2); color: #26343e; border: 1px solid rgba(0,0,0,.35); border-radius: 3px;
+  font: bold 11px monospace; padding: 0 6px; cursor: pointer; margin-left: 8px; }
+.mcplus-row .bad { color: #ff6b6b; font-weight: bold; }
 .mcplus-legend { display: inline-block; width: 9px; height: 9px; margin: 0 3px 0 8px; vertical-align: middle; border: 1px solid rgba(0,0,0,.5); }
 `;
   function injectStyles(extra = "") {
@@ -870,14 +1019,37 @@ ${Object.entries(SYNTAX).map(([k, c]) => `::highlight(mc-${k}) { color: ${c}; }`
 
   // src/ui/features.ts
   var hasHighlights = typeof CSS !== "undefined" && "highlights" in CSS && typeof globalThis.Highlight === "function";
-  function setHighlight(name, ranges) {
+  function setHighlight(name, ranges, priority = 0) {
     if (!hasHighlights)
       return;
     const reg = CSS.highlights;
     if (ranges.length === 0)
       reg.delete(name);
-    else
-      reg.set(name, new globalThis.Highlight(...ranges));
+    else {
+      const hl = new globalThis.Highlight(...ranges);
+      hl.priority = priority;
+      reg.set(name, hl);
+    }
+  }
+  function forEachVisibleByte(fn) {
+    for (const pre of document.querySelectorAll("#memorybox pre")) {
+      const text = pre.textContent ?? "";
+      const cols = memColumns(text);
+      if (!cols)
+        continue;
+      const base = parseInt(text.slice(0, 4), 16);
+      for (let b = 0;b < 16; b++) {
+        fn(base + b, () => {
+          const out = [];
+          for (const [s, e] of [cols.hex(b), cols.ascii(b)]) {
+            const r = textRange(pre, s, e);
+            if (r)
+              out.push(r);
+          }
+          return out;
+        });
+      }
+    }
   }
   var hex4 = (n) => n.toString(16).padStart(4, "0");
   var REG_NAMES = ["pc", "sp", "sr", "cg", ...Array.from({ length: 12 }, (_, i) => `r${i + 4}`)];
@@ -904,7 +1076,7 @@ ${Object.entries(SYNTAX).map(([k, c]) => `::highlight(mc-${k}) { color: ${c}; }`
     let set = null;
     return (css) => (set ??= dynamicStyle())(css);
   })();
-  function refreshChanges(session, recentCount = 3) {
+  function refreshChanges(session, recentCount = 3, regNote = () => "") {
     const h = session.history;
     const cur = h.current;
     if (!cur) {
@@ -937,8 +1109,10 @@ ${Object.entries(SYNTAX).map(([k, c]) => `::highlight(mc-${k}) { color: ${c}; }`
           break;
         }
       }
+      const note = regNote(i, cur.regs[i]);
       const title = `${REG_NAMES[i]} = ${hex4(cur.regs[i])}` + (prev ? `, before this step ${hex4(prev.regs[i])}` : "") + (when ? `
-${when}` : "");
+${when}` : "") + (note ? `
+${note}` : "");
       if (el.title !== title)
         el.title = title;
     }
@@ -951,27 +1125,15 @@ ${when}` : "");
     const lastR = [];
     const recentR = [];
     if (lastMem.size || recentMem.size) {
-      for (const pre of document.querySelectorAll("#memorybox pre")) {
-        const text = pre.textContent ?? "";
-        const cols = memColumns(text);
-        if (!cols)
-          continue;
-        const base = parseInt(text.slice(0, 4), 16);
-        for (let b = 0;b < 16; b++) {
-          const a = base + b;
-          const out = lastMem.has(a) ? lastR : recentMem.has(a) ? recentR : null;
-          if (!out)
-            continue;
-          for (const [s, e] of [cols.hex(b), cols.ascii(b)]) {
-            const r = textRange(pre, s, e);
-            if (r)
-              out.push(r);
-          }
-        }
-      }
+      forEachVisibleByte((a, ranges) => {
+        if (lastMem.has(a))
+          lastR.push(...ranges());
+        else if (recentMem.has(a))
+          recentR.push(...ranges());
+      });
     }
-    setHighlight("mc-mem-last", lastR);
-    setHighlight("mc-mem-recent", recentR);
+    setHighlight("mc-mem-last", lastR, 2);
+    setHighlight("mc-mem-recent", recentR, 1);
   }
   var LANE = 6;
   var MAX_LANES = 8;
@@ -1027,6 +1189,244 @@ ${when}` : "");
     svg.setAttribute("aria-label", t ? `branch at pc ${t}` : "branches");
   }
 
+  // src/ui/callstack.ts
+  class ListingReader {
+    key = "";
+    listing = null;
+    read() {
+      const box = document.getElementById("asmbox");
+      if (!box)
+        return this.listing;
+      const rows = box.querySelectorAll(".insn pre");
+      const key = rows.length + ":" + (box.textContent?.length ?? 0);
+      if (key !== this.key) {
+        this.key = key;
+        this.listing = parseListing([...rows].map((r) => r.textContent ?? ""), [...box.querySelectorAll(".insnlabel pre")].map((r) => r.textContent ?? ""));
+      }
+      return this.listing;
+    }
+  }
+  function currentFrames(session) {
+    const h = session.history;
+    const cur = h.current;
+    if (!cur)
+      return [];
+    return viewFrames(session.listing, cur.meta.frames ?? [], cur.regs, h.memoryAt(h.cursor));
+  }
+  function describeStackAddr(views, addr) {
+    const loc = locate(views, addr);
+    if (!loc)
+      return "";
+    return `→ ${loc.frame.fn} frame (#${loc.frame.depth}) +0x${loc.offset.toString(16)}`;
+  }
+
+  class CallStackBox {
+    session;
+    el;
+    body;
+    regsLine;
+    summary;
+    key = "";
+    constructor(session) {
+      this.session = session;
+      this.summary = h("small", {});
+      this.body = h("div", { class: "mcplus-frames", role: "list", "aria-label": "Call stack" });
+      this.regsLine = h("div", { class: "mcplus-frame-regs" });
+      this.el = h("div", { class: "gold-box mcplus-box mcplus-callstack", [OURS]: "" }, h("h2", { class: "h2hide" }, h("span", {}, "Call Stack"), this.summary), this.body, this.regsLine);
+      this.body.addEventListener("click", (ev) => {
+        const row = ev.target.closest("[data-depth]");
+        if (row)
+          this.reveal(+row.dataset.depth);
+      });
+    }
+    mount(after) {
+      if (this.el.isConnected)
+        return true;
+      if (!after?.parentElement)
+        return false;
+      after.after(this.el);
+      this.key = "";
+      return true;
+    }
+    views = [];
+    render(views) {
+      this.views = views;
+      const cur = this.session.history.current;
+      const key = JSON.stringify(views) + (cur?.regs.join(",") ?? "");
+      if (key === this.key)
+        return;
+      this.key = key;
+      const exact = views.every((v) => v.exact);
+      this.summary.textContent = views.length ? `${views.length} frame${views.length > 1 ? "s" : ""}${exact ? "" : " · ~ = found by scanning"}` : "";
+      const rows = views.map((v) => {
+        const range = v.hi > v.lo ? `${hex4(v.lo)}–${hex4(v.hi - 1)} (${v.hi - v.lo} B)` : "empty";
+        const kids = [
+          h("span", { class: "d" }, `#${v.depth}`),
+          h("span", { class: "fn" }, (v.exact ? "" : "~") + v.fn),
+          h("span", { class: "at" }, `${v.depth === 0 ? "pc" : "at"} ${hex4(v.at)}`),
+          h("span", { class: "rng" }, range)
+        ];
+        const row = h("div", { class: "mcplus-frame" + (v.clobbered !== undefined ? " bad" : ""), "data-depth": String(v.depth), role: "listitem" }, ...kids);
+        if (v.retSlot !== undefined) {
+          const ret = v.clobbered !== undefined ? `⚠ return address at [${hex4(v.retSlot)}] overwritten: ${hex4(v.clobbered)}, was ${hex4(v.retAddr)}` : `returns to ${symbolize(this.session.listing, v.retAddr)} (${hex4(v.retAddr)}) via [${hex4(v.retSlot)}]`;
+          row.title = `${v.exact ? "Seen being called" : "Found by scanning the stack for return addresses"}${v.callSite !== undefined ? `; called from ${hex4(v.callSite)}` : ""}`;
+          return [row, h("div", { class: "mcplus-frame-ret" + (v.clobbered !== undefined ? " bad" : "") }, ret)];
+        }
+        row.title = "Outermost frame";
+        return [row];
+      });
+      this.body.replaceChildren(...rows.flat());
+      if (!views.length)
+        this.body.append(h("div", { class: "mcplus-frame-ret" }, "No stack yet (sp not set)."));
+      const notes = [];
+      if (cur) {
+        for (let i = 1;i < 16; i++) {
+          if (i === 2 || i === 3)
+            continue;
+          const loc = locate(views, cur.regs[i]);
+          if (loc)
+            notes.push(`${REG_NAMES[i]}→#${loc.frame.depth}+${loc.offset.toString(16)}`);
+        }
+      }
+      this.regsLine.textContent = notes.length ? notes.join("  ") : "";
+      this.regsLine.title = "Registers that point into a stack frame (frame #, offset from the frame's lowest address)";
+    }
+    reveal(depth) {
+      const v = this.views[depth];
+      if (!v)
+        return;
+      const target = v.depth === 0 ? v.at : this.views[depth - 1]?.callSite ?? v.at;
+      const box = document.getElementById("asmbox");
+      let row = null;
+      for (let a = target;a >= target - 6 && !row; a -= 2)
+        row = document.getElementById(`insn${hex4(a & 65535)}`);
+      if (box && row)
+        box.scrollTop = row.offsetTop - box.clientHeight / 2;
+      scrollMemoryTo(this.session, v.lo);
+    }
+  }
+  function scrollMemoryTo(session, addr) {
+    const box = document.getElementById("memorybox");
+    const cpu = session.cpu;
+    if (!box || !cpu)
+      return;
+    try {
+      const lines = session.emu.call("msp430_renderable_memory", cpu).lines;
+      let idx = 0;
+      for (let i = 0;i < lines.length; i++)
+        if (lines[i].addr <= addr)
+          idx = i;
+      box.scrollTop = Math.max(0, idx * 18 - 36);
+    } catch {}
+  }
+  function refreshFrameMemory(views) {
+    const a = [];
+    const b = [];
+    const slot = [];
+    const bad = [];
+    if (views.length) {
+      const lo = Math.min(...views.map((v) => v.lo));
+      const hi = Math.max(...views.map((v) => v.hi));
+      const slots = new Map;
+      for (const v of views)
+        if (v.retSlot !== undefined)
+          for (const x of [v.retSlot, v.retSlot + 1])
+            slots.set(x, v.clobbered !== undefined);
+      forEachVisibleByte((addr, ranges) => {
+        if (addr < lo || addr >= hi)
+          return;
+        const v = views.find((f) => addr >= f.lo && addr < f.hi);
+        if (!v)
+          return;
+        const r = ranges();
+        if (slots.has(addr))
+          (slots.get(addr) ? bad : slot).push(...r);
+        else
+          (v.depth % 2 ? b : a).push(...r);
+      });
+    }
+    setHighlight("mc-frame-a", a, 0);
+    setHighlight("mc-frame-b", b, 0);
+    setHighlight("mc-retslot", slot, 0);
+    setHighlight("mc-retbad", bad, 3);
+  }
+
+  // src/ui/layout.ts
+  var CLASS = "mcplus-3col";
+  var KEY = "mcplus.layout";
+  var LAYOUT_CSS = `
+@media (min-width: 1100px) and (min-height: 600px) {
+  html.${CLASS}:has(#asmbox) #footer, html.${CLASS}:has(#asmbox) #flashes { display: none; }
+  html.${CLASS}:has(#asmbox) #main_content { padding: 10px 0 0 !important; }
+  html.${CLASS}:has(#asmbox) #main_content > .wrap {
+    display: grid; box-sizing: border-box; width: auto; max-width: none; margin: 0 !important; padding: 0 14px !important;
+    grid-template-columns: minmax(0, 1fr) minmax(570px, 1.15fr) minmax(0, 0.95fr);
+    grid-template-rows: repeat(12, minmax(0, 1fr));
+    gap: 10px 12px;
+    height: calc(100vh - var(--mcplus-top, 70px) - 10px);
+  }
+  html.${CLASS}:has(#asmbox) .column-1, html.${CLASS}:has(#asmbox) .column-2,
+  html.${CLASS}:has(#asmbox) .column-1 > div:not([class]), html.${CLASS}:has(#asmbox) .column-2 > div:not([class]) { display: contents; }
+  html.${CLASS}:has(#asmbox) .wrap .debugger_clear_both { display: none; }
+  html.${CLASS}:has(#asmbox) .wrap .gold-box, html.${CLASS}:has(#asmbox) .wrap .teal-box {
+    margin: 0 !important; float: none !important; width: auto !important; height: auto !important;
+    min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden;
+  }
+  html.${CLASS}:has(#asmbox) .wrap .gold-box > h2, html.${CLASS}:has(#asmbox) .wrap .teal-box > h2 { flex: none; }
+  html.${CLASS}:has(#asmbox) #asmbox, html.${CLASS}:has(#asmbox) #memorybox, html.${CLASS}:has(#asmbox) #registers, html.${CLASS}:has(#asmbox) #memorywatch,
+  html.${CLASS}:has(#asmbox) .mcplus-list, html.${CLASS}:has(#asmbox) .mcplus-frames,
+  html.${CLASS}:has(#asmbox) .teal-box > code, html.${CLASS}:has(#asmbox) .ioresponsesouter {
+    flex: 1 1 auto; min-height: 0; height: auto !important; overflow: auto; resize: none;
+  }
+  html.${CLASS}:has(#asmbox) .replresponsesouter, html.${CLASS}:has(#asmbox) #ioresponses { height: auto !important; }
+
+  html.${CLASS}:has(#asmbox) #asmboxwrap { grid-column: 1; grid-row: 1 / 13; }
+  html.${CLASS}:has(#asmbox) .wrap .gold-box.smaller { grid-column: 2; grid-row: 1 / 3; }
+  html.${CLASS}:has(#asmbox) .wrap .gold-box:has(#memorybox) { grid-column: 2; grid-row: 3 / 9; }
+  html.${CLASS}:has(#asmbox) .wrap .mcplus-callstack { grid-column: 2; grid-row: 9 / 13; }
+  html.${CLASS}:has(#asmbox) .wrap .gold-box.smaller2 { grid-column: 3; grid-row: 1 / 3; }
+  html.${CLASS}:has(#asmbox) .wrap .mcplus-history { grid-column: 3; grid-row: 3 / 7; }
+  html.${CLASS}:has(#asmbox) .wrap .teal-box:has(.textentrywrap) { grid-column: 3; grid-row: 7 / 11; }
+  html.${CLASS}:has(#asmbox) .wrap .teal-box:has(#ioresponses) { grid-column: 3; grid-row: 11 / 13; }
+}
+`;
+  function layoutEnabled() {
+    return localStorage.getItem(KEY) !== "classic";
+  }
+  function applyLayout(on = layoutEnabled()) {
+    document.documentElement.classList.toggle(CLASS, on);
+    localStorage.setItem(KEY, on ? "3col" : "classic");
+    updateTop();
+  }
+  function updateTop() {
+    const wrap = document.querySelector("#main_content > .wrap");
+    if (!wrap)
+      return;
+    const top = Math.round(wrap.getBoundingClientRect().top + window.scrollY);
+    document.documentElement.style.setProperty("--mcplus-top", `${top}px`);
+  }
+  function layoutToggle() {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "mcplus-layout-toggle";
+    b.setAttribute(OURS, "");
+    const label = () => {
+      b.textContent = layoutEnabled() ? "▥ 3 col" : "▤ classic";
+      b.title = layoutEnabled() ? "Switch to the site's original layout" : "Switch to the 3-column layout that fits the window";
+    };
+    b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      applyLayout(!layoutEnabled());
+      label();
+    });
+    label();
+    return b;
+  }
+  function installLayout() {
+    applyLayout();
+    window.addEventListener("resize", updateTop);
+  }
+
   // src/ui/panel.ts
   var SWATCH = { last: "#ffbe00", recent: "#5096ff" };
   var ROW_WINDOW = 300;
@@ -1049,6 +1449,8 @@ ${when}` : "");
       const first = e.memDiff.addrs[0];
       regs.push(n === 1 ? `[${hex4(first)}]` : `[${hex4(first)}…]×${n}`);
     }
+    if (e.meta.badReturn)
+      regs.push(`⚠ ret to ${hex4(e.meta.badReturn.actual)}, expected ${hex4(e.meta.badReturn.expected)}`);
     const title = [
       `#${e.seq} ${e.reason}, cycles ${e.meta.steps ?? "?"}`,
       `next: ${e.meta.next ?? "?"}`,
@@ -1088,7 +1490,7 @@ ${when}` : "");
           this.go(+row.dataset.i);
       });
       const legend = h("small", {}, h("span", { class: "mcplus-legend", style: `background:${SWATCH.last}` }), "last step", h("span", { class: "mcplus-legend", style: `background:${SWATCH.recent}` }), "before");
-      this.el = h("div", { class: "gold-box mcplus-box", [OURS]: "" }, h("h2", { class: "h2hide" }, h("span", {}, "History"), legend), h("div", { class: "mcplus-controls" }, ...this.btns, this.slider, this.pos), this.status, this.list);
+      this.el = h("div", { class: "gold-box mcplus-box mcplus-history", [OURS]: "" }, h("h2", { class: "h2hide" }, h("span", {}, "History"), h("span", {}, legend, layoutToggle())), h("div", { class: "mcplus-controls" }, ...this.btns, this.slider, this.pos), this.status, this.list);
       session.history.subscribe(() => this.render());
       this.render();
     }
@@ -1155,7 +1557,7 @@ ${when}` : "");
       for (let j = lo;j < hi; j++) {
         const d = describeEntry(hh.entries, j);
         const cls = "mcplus-row" + (j === hh.cursor ? " cur" : j > hh.cursor ? " future" : "");
-        frag.append(h("div", { class: cls, "data-i": String(j), title: d.title, role: "option" }, h("span", { class: "seq" }, `#${hh.entries[j].seq}`), h("span", { class: "what" }, d.what), h("span", { class: "chg" }, d.chg)));
+        frag.append(h("div", { class: cls, "data-i": String(j), title: d.title, role: "option" }, h("span", { class: "seq" }, `#${hh.entries[j].seq}`), h("span", { class: "what" }, d.what), h("span", { class: "chg" + (hh.entries[j].meta.badReturn ? " bad" : "") }, d.chg)));
       }
       this.list.replaceChildren(frag);
       const cur = this.list.querySelector(".cur");
@@ -1252,16 +1654,29 @@ ${when}` : "");
     }
   };
   function start() {
-    injectStyles(`:root { --mcplus-last: ${CHANGE.last}; --mcplus-recent: ${CHANGE.recent}; }`);
+    injectStyles(`:root { --mcplus-last: ${CHANGE.last}; --mcplus-recent: ${CHANGE.recent}; }
+${LAYOUT_CSS}`);
+    installLayout();
     const panel = new HistoryPanel(s);
+    const stack = new CallStackBox(s);
+    const listing = new ListingReader;
     installShortcuts(panel, s);
     const refresh = onPageChange(() => {
       if (!document.getElementById("asmbox"))
         return;
-      panel.mount();
+      const l = listing.read();
+      if (l)
+        s.listing = l;
+      if (panel.mount() && !stack.el.isConnected) {
+        stack.mount(panel.el);
+        updateTop();
+      }
+      const views = currentFrames(s);
       refreshSyntax();
-      refreshChanges(s);
+      refreshChanges(s, 3, (i, v) => i === 1 || i >= 4 ? describeStackAddr(views, v) : "");
+      refreshFrameMemory(views);
       refreshArrows(s);
+      stack.render(views);
     });
     s.history.subscribe(refresh);
   }

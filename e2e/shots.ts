@@ -9,7 +9,10 @@ import { openDebugger } from "./harness";
 const outDir = process.argv[2] ?? "/tmp/mcplus-shots";
 mkdirSync(outDir, { recursive: true });
 const d = await openDebugger({ level: process.env.LEVEL });
-for (const c of (process.env.CMDS ?? "s;s;s;s;s;s;s;s;s;s;s;s").split(";").filter(Boolean)) await d.cmd(c, 200);
+for (const c of (process.env.CMDS ?? "s;s;s;s;s;s;s;s;s;s;s;s").split(";").filter(Boolean)) {
+  if (c === "wait") await d.page.waitForTimeout(1000);
+  else await d.cmd(c, 200);
+}
 await d.page.waitForTimeout(600);
 await d.page.screenshot({ path: `${outDir}/full.png` });
 for (const [name, sel] of [

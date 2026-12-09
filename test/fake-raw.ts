@@ -16,6 +16,10 @@ export class FakeCpu {
   /** Instruction index at which the CPU turns off. */
   offAt = 60;
   breakpoints = new Set<number>();
+  /** Disassembly returned by msp430_insns for an address. */
+  insnText: (addr: number) => string = (addr) => `${addr.toString(16)} nop`;
+  /** Runs after each executed instruction (to emulate calls etc.). */
+  afterExec: (count: number) => void = () => {};
 
   constructor() {
     this.reset();
@@ -42,6 +46,7 @@ export class FakeCpu {
     this.regs[15] = (this.regs[15] + this.mem[0x3000] + 1) & 0xffff;
     this.mem[0x2400 + (this.count % 16)] = this.count & 0xff;
     this.steps += (this.count % 3) + 1;
+    this.afterExec(this.count);
     if (this.count === this.offAt) {
       this.state = 2;
       this.output += "bye";
@@ -112,7 +117,7 @@ export class FakeCpu {
         self.reason = "";
         return J(d);
       },
-      msp430_insns: (_c: string, addr: string) => J({ insns: [`${Number(addr).toString(16)} nop`] }),
+      msp430_insns: (_c: string, addr: string) => J({ insns: [self.insnText(Number(addr))] }),
     };
   }
 }

@@ -1,7 +1,9 @@
 import { API_NAMES, Emu } from "./emu";
 import { installHooks } from "./hook";
 import { Session } from "./session";
+import { CallStackBox, ListingReader, currentFrames, describeStackAddr, refreshFrameMemory } from "./ui/callstack";
 import { onPageChange } from "./ui/dom";
+import { LAYOUT_CSS, installLayout, updateTop } from "./ui/layout";
 import { refreshArrows, refreshChanges, refreshSyntax } from "./ui/features";
 import { HistoryPanel, describeEntry, installShortcuts } from "./ui/panel";
 import { ReactBridge } from "./ui/react";
@@ -36,15 +38,26 @@ const s = session;
 };
 
 function start() {
-  injectStyles(`:root { --mcplus-last: ${CHANGE.last}; --mcplus-recent: ${CHANGE.recent}; }`);
+  injectStyles(`:root { --mcplus-last: ${CHANGE.last}; --mcplus-recent: ${CHANGE.recent}; }\n${LAYOUT_CSS}`);
+  installLayout();
   const panel = new HistoryPanel(s);
+  const stack = new CallStackBox(s);
+  const listing = new ListingReader();
   installShortcuts(panel, s);
   const refresh = onPageChange(() => {
     if (!document.getElementById("asmbox")) return; // not on a debugger page
-    panel.mount();
+    const l = listing.read();
+    if (l) s.listing = l;
+    if (panel.mount() && !stack.el.isConnected) {
+      stack.mount(panel.el);
+      updateTop();
+    }
+    const views = currentFrames(s);
     refreshSyntax();
-    refreshChanges(s);
+    refreshChanges(s, 3, (i, v) => (i === 1 || i >= 4 ? describeStackAddr(views, v) : ""));
+    refreshFrameMemory(views);
     refreshArrows(s);
+    stack.render(views);
   });
   s.history.subscribe(refresh);
 }

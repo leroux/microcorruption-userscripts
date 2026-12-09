@@ -34,7 +34,7 @@ export async function openDebugger(opts: { live?: boolean; level?: string } = {}
   // the repo owner has agreed to it for automated testing.
   page.on("dialog", (d) => d.accept());
   const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("pageerror", (e) => errors.push(String(e) + (process.env.STACKS ? "\n" + (e.stack ?? "") : "")));
   page.on("console", (m) => {
     if (m.text().startsWith("[mc+]")) {
       console.log("  page:", m.text());

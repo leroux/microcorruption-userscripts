@@ -31,6 +31,11 @@ ${Object.entries(SYNTAX)
   .join("\n")}
 ::highlight(mc-mem-last) { background-color: ${CHANGE.last}; color: #fff; }
 ::highlight(mc-mem-recent) { background-color: ${CHANGE.recent}; }
+/* stack frames in the memory dump */
+::highlight(mc-frame-a) { background-color: rgba(0, 185, 160, 0.13); }
+::highlight(mc-frame-b) { background-color: rgba(199, 146, 234, 0.16); }
+::highlight(mc-retslot) { color: #3ddc84; text-decoration: underline 1px #3ddc84; }
+::highlight(mc-retbad) { background-color: rgba(255, 50, 50, 0.75); color: #fff; }
 
 /* current instruction in the listing (the site marks it with inline red) */
 #asmbox .insn[style*="red"] { background: rgba(255, 80, 80, 0.16); box-shadow: inset 2px 0 #ff5050; }
@@ -69,6 +74,21 @@ ${Object.entries(SYNTAX)
 .mcplus-row .seq { color: #7f8c99; min-width: 5ch; text-align: right; }
 .mcplus-row .what { min-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
 .mcplus-row .chg { color: #ffcb6b; overflow: hidden; text-overflow: ellipsis; }
+/* call stack */
+.mcplus-frames { overflow: auto; padding: 4px 8px; min-height: 40px; }
+.mcplus-frame { display: flex; gap: 10px; white-space: pre; cursor: pointer; color: #ddd; padding: 0 3px; }
+.mcplus-frame:hover { background: rgba(255, 255, 255, 0.06); }
+.mcplus-frame .d { color: #7f8c99; min-width: 3ch; text-align: right; }
+.mcplus-frame .fn { color: #d4b46a; min-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
+.mcplus-frame .at { color: #82aaff; }
+.mcplus-frame .rng { color: #9aa7b3; }
+.mcplus-frame.bad .fn { color: #ff6b6b; }
+.mcplus-frame-ret { color: #7f8c99; padding-left: calc(3ch + 13px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcplus-frame-ret.bad { color: #ff6b6b; font-weight: bold; }
+.mcplus-frame-regs { padding: 2px 8px 6px; color: #82aaff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid #3a4c5a; min-height: 18px; }
+.mcplus-layout-toggle { background: rgba(0,0,0,.2); color: #26343e; border: 1px solid rgba(0,0,0,.35); border-radius: 3px;
+  font: bold 11px monospace; padding: 0 6px; cursor: pointer; margin-left: 8px; }
+.mcplus-row .bad { color: #ff6b6b; font-weight: bold; }
 .mcplus-legend { display: inline-block; width: 9px; height: 9px; margin: 0 3px 0 8px; vertical-align: middle; border: 1px solid rgba(0,0,0,.5); }
 `;
 

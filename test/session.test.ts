@@ -153,3 +153,23 @@ describe("Session rewind", () => {
     expect(s.rewind(2).mode).toBe("replay");
   });
 });
+
+describe("Session frames", () => {
+  test("records an exact frame for a single-stepped call", () => {
+    cpu.insnText = (a) => (a === 0x4404 ? "b012 0050      call\t#0x5000" : "0f93           tst\tr15");
+    cpu.afterExec = (count) => {
+      if (count === 1) cpu.regs[1] = 0x4400; // like mov #0x4400, sp
+      if (count === 3) {
+        // the call at 0x4404: push 0x4408, jump to 0x5000
+        cpu.regs[1] = 0x43fe;
+        cpu.mem[0x43fe] = 0x08;
+        cpu.mem[0x43ff] = 0x44;
+        cpu.regs[0] = 0x5000;
+      }
+    };
+    step(3);
+    expect(s.history.latest!.meta.frames).toEqual([{ retSlot: 0x43fe, retAddr: 0x4408, callSite: 0x4404, exact: true }]);
+    step(1);
+    expect(s.history.latest!.meta.frames).toHaveLength(1);
+  });
+});

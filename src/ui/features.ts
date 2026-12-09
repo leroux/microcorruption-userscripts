@@ -5,11 +5,36 @@ import { dynamicStyle } from "./styles";
 
 const hasHighlights = typeof CSS !== "undefined" && "highlights" in CSS && typeof (globalThis as any).Highlight === "function";
 
-function setHighlight(name: string, ranges: Range[]) {
+/** Register (or clear) a named CSS highlight. Higher priority paints on top. */
+export function setHighlight(name: string, ranges: Range[], priority = 0) {
   if (!hasHighlights) return;
   const reg = (CSS as any).highlights as Map<string, unknown>;
   if (ranges.length === 0) reg.delete(name);
-  else reg.set(name, new (globalThis as any).Highlight(...ranges));
+  else {
+    const hl = new (globalThis as any).Highlight(...ranges);
+    hl.priority = priority;
+    reg.set(name, hl);
+  }
+}
+
+/** Calls fn for every byte visible in the memory dump, with its text ranges (hex + ascii). */
+export function forEachVisibleByte(fn: (addr: number, ranges: () => Range[]) => void) {
+  for (const pre of document.querySelectorAll("#memorybox pre")) {
+    const text = pre.textContent ?? "";
+    const cols = memColumns(text);
+    if (!cols) continue;
+    const base = parseInt(text.slice(0, 4), 16);
+    for (let b = 0; b < 16; b++) {
+      fn(base + b, () => {
+        const out: Range[] = [];
+        for (const [s, e] of [cols.hex(b), cols.ascii(b)]) {
+          const r = textRange(pre, s, e);
+          if (r) out.push(r);
+        }
+        return out;
+      });
+    }
+  }
 }
 
 export const hex4 = (n: number) => n.toString(16).padStart(4, "0");
@@ -46,7 +71,7 @@ const regStyle = (() => {
  * Highlights registers and memory bytes changed by the current history entry
  * (one colour) and by the few entries before it (another colour).
  */
-export function refreshChanges(session: Session, recentCount = 3) {
+export function refreshChanges(session: Session, recentCount = 3, regNote: (i: number, v: number) => string = () => "") {
   const h = session.history;
   const cur = h.current;
   if (!cur) {
@@ -78,7 +103,9 @@ export function refreshChanges(session: Session, recentCount = 3) {
         break;
       }
     }
-    const title = `${REG_NAMES[i]} = ${hex4(cur.regs[i])}` + (prev ? `, before this step ${hex4(prev.regs[i])}` : "") + (when ? `\n${when}` : "");
+    const note = regNote(i, cur.regs[i]);
+    const title =
+      `${REG_NAMES[i]} = ${hex4(cur.regs[i])}` + (prev ? `, before this step ${hex4(prev.regs[i])}` : "") + (when ? `\n${when}` : "") + (note ? `\n${note}` : "");
     if (el.title !== title) el.title = title;
   }
 
@@ -89,24 +116,13 @@ export function refreshChanges(session: Session, recentCount = 3) {
   const lastR: Range[] = [];
   const recentR: Range[] = [];
   if (lastMem.size || recentMem.size) {
-    for (const pre of document.querySelectorAll("#memorybox pre")) {
-      const text = pre.textContent ?? "";
-      const cols = memColumns(text);
-      if (!cols) continue;
-      const base = parseInt(text.slice(0, 4), 16);
-      for (let b = 0; b < 16; b++) {
-        const a = base + b;
-        const out = lastMem.has(a) ? lastR : recentMem.has(a) ? recentR : null;
-        if (!out) continue;
-        for (const [s, e] of [cols.hex(b), cols.ascii(b)]) {
-          const r = textRange(pre, s, e);
-          if (r) out.push(r);
-        }
-      }
-    }
+    forEachVisibleByte((a, ranges) => {
+      if (lastMem.has(a)) lastR.push(...ranges());
+      else if (recentMem.has(a)) recentR.push(...ranges());
+    });
   }
-  setHighlight("mc-mem-last", lastR);
-  setHighlight("mc-mem-recent", recentR);
+  setHighlight("mc-mem-last", lastR, 2);
+  setHighlight("mc-mem-recent", recentR, 1);
 }
 
 // ---------------------------------------------------------------- arrows ----

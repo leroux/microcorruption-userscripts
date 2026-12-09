@@ -2,6 +2,7 @@ import type { Entry } from "../history";
 import type { RewindResult, Session } from "../session";
 import { OURS, h, setInputValue } from "./dom";
 import { REG_NAMES, hex4 } from "./features";
+import { layoutToggle } from "./layout";
 
 /** Opaque versions of the change colours, for the legend on the orange header. */
 const SWATCH = { last: "#ffbe00", recent: "#5096ff" };
@@ -28,6 +29,7 @@ export function describeEntry(entries: Entry[], j: number): { what: string; chg:
     const first = e.memDiff.addrs[0];
     regs.push(n === 1 ? `[${hex4(first)}]` : `[${hex4(first)}…]×${n}`);
   }
+  if (e.meta.badReturn) regs.push(`⚠ ret to ${hex4(e.meta.badReturn.actual)}, expected ${hex4(e.meta.badReturn.expected)}`);
   const title = [
     `#${e.seq} ${e.reason}, cycles ${e.meta.steps ?? "?"}`,
     `next: ${e.meta.next ?? "?"}`,
@@ -77,8 +79,8 @@ export class HistoryPanel {
     );
     this.el = h(
       "div",
-      { class: "gold-box mcplus-box", [OURS]: "" },
-      h("h2", { class: "h2hide" }, h("span", {}, "History"), legend),
+      { class: "gold-box mcplus-box mcplus-history", [OURS]: "" },
+      h("h2", { class: "h2hide" }, h("span", {}, "History"), h("span", {}, legend, layoutToggle())),
       h("div", { class: "mcplus-controls" }, ...this.btns, this.slider, this.pos),
       this.status,
       this.list,
@@ -156,7 +158,7 @@ export class HistoryPanel {
           { class: cls, "data-i": String(j), title: d.title, role: "option" },
           h("span", { class: "seq" }, `#${hh.entries[j].seq}`),
           h("span", { class: "what" }, d.what),
-          h("span", { class: "chg" }, d.chg),
+          h("span", { class: "chg" + (hh.entries[j].meta.badReturn ? " bad" : "") }, d.chg),
         ),
       );
     }
