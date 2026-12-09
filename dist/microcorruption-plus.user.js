@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microcorruption+
 // @namespace    https://github.com/leroux/microcorruption-userscripts
-// @version      0.5.0
+// @version      0.5.1
 // @description  Debugger upgrades for microcorruption.com: execution history / time travel, change highlighting, and more.
 // @match        https://microcorruption.com/*
 // @run-at       document-start
@@ -15,10 +15,10 @@
     // Two installed copies (say, one from GitHub and one from the dev server)
     // would hook the emulator twice and fight; the first one to run wins.
     if (window.__mcplusLoaded) {
-      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.5.0" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
+      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.5.1" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
       return;
     }
-    window.__mcplusLoaded = "0.5.0" + ("" ? ", " + "" : "");
+    window.__mcplusLoaded = "0.5.1" + ("" ? ", " + "" : "");
 (() => {
 
   // src/emu.ts
@@ -1079,6 +1079,7 @@
     last: "rgba(255, 190, 0, 0.55)",
     recent: "rgba(80, 150, 255, 0.35)"
   };
+  var SWATCH = { last: "#ffbe00", recent: "#5096ff" };
   var CSS_TEXT = `
 ${Object.entries(SYNTAX).map(([k, c]) => `::highlight(mc-${k}) { color: ${c}; }`).join(`
 `)}
@@ -1191,6 +1192,25 @@ html.mcplus-nostack .mcplus-callstack { display: none !important; }
 .mcplus-layout-toggle { background: rgba(0,0,0,.2); color: #26343e; border: 1px solid rgba(0,0,0,.35); border-radius: 3px;
   font: bold 11px monospace; padding: 0 6px; cursor: pointer; margin-left: 8px; }
 .mcplus-row .bad { color: #ff6b6b; font-weight: bold; }
+/* colour keys on box headers */
+h2:has(> .mcplus-key) { display: flex; align-items: center; gap: 6px; }
+h2 > .mcplus-key { margin-left: auto; }
+h2 > span:has(> .mcplus-key) { display: inline-flex; align-items: center; }
+.mcplus-key { display: inline-flex; align-items: center; gap: 3px; font: 11px/1 sans-serif; font-weight: normal; white-space: nowrap; }
+.mcplus-key .mcplus-sw { width: 9px; height: 9px; border: 1px solid rgba(0,0,0,.5); margin-left: 5px; }
+.mcplus-key-label { opacity: .85; }
+.mcplus-key-btn { margin: 0 4px 0 6px; width: 17px; height: 17px; padding: 0; border-radius: 50%; cursor: help;
+  border: 1px solid rgba(0,0,0,.4); background: rgba(0,0,0,.18); color: inherit; font: bold 11px/15px sans-serif; text-align: center; }
+.mcplus-key-btn:hover, .mcplus-key-btn[aria-expanded="true"] { background: rgba(0,0,0,.4); color: #fff; }
+.mcplus-pop { position: fixed; z-index: 10002; max-width: 380px; padding: 10px 12px; background: #1d2630; color: #dde3e8;
+  border: 1px solid #4a5a6a; border-radius: 5px; box-shadow: 0 6px 24px rgba(0,0,0,.55); font: 12px/1.4 sans-serif; }
+.mcplus-pop-title { display: block; margin-bottom: 6px; color: #5fd7c8; text-transform: uppercase; font-size: 11px; letter-spacing: .06em; }
+.mcplus-pop-grid { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; }
+.mcplus-pop-grid > :nth-child(odd) { justify-self: start; }
+.mcplus-pop p { margin: 8px 0 0; color: #93a1ad; font: inherit; }
+.mcplus-pop .mcplus-sw { display: inline-block; width: 14px; height: 12px; border: 1px solid rgba(255,255,255,.25); }
+.mcplus-sample { font: 12px/16px monospace; padding: 0 2px; border-radius: 2px; white-space: pre; }
+.mcplus-line svg { display: block; }
 .mcplus-legend { display: inline-block; width: 9px; height: 9px; margin: 0 3px 0 8px; vertical-align: middle; border: 1px solid rgba(0,0,0,.5); }
 `;
   function injectStyles(extra = "") {
@@ -2008,8 +2028,213 @@ The site's own level progress is not touched.`))
     }
   }
 
+  // src/ui/legends.ts
+  var box = (bg) => ({ kind: "box", bg });
+  var text = (t, style) => ({ kind: "text", text: t, style });
+  var line = (color, dash = false, width = 1.6) => ({ kind: "line", color, dash, width });
+  var changeItems = (s) => [
+    { sw: box(CHANGE.last), label: "Changed by the last step" },
+    {
+      sw: box(CHANGE.recent),
+      label: s.recentSteps ? `Changed in the ${s.recentSteps} step${s.recentSteps > 1 ? "s" : ""} before that` : "(earlier steps not highlighted: see Settings)"
+    }
+  ];
+  var changeInline = [
+    { sw: box(SWATCH.last), label: "last step" },
+    { sw: box(SWATCH.recent), label: "before" }
+  ];
+  function legendFor(which, s) {
+    switch (which) {
+      case "registers": {
+        if (!s.changes && !s.callStack)
+          return null;
+        return {
+          inline: s.changes ? changeInline : [],
+          items: s.changes ? changeItems(s) : [],
+          notes: [
+            ...s.changes ? ["pc isn't highlighted, since it changes every step."] : [],
+            `Hover a register to see its previous value, when it last changed${s.callStack ? ", and which stack frame it points into" : ""}.`
+          ]
+        };
+      }
+      case "memory": {
+        const items = [];
+        if (s.changes)
+          items.push(...changeItems(s));
+        if (s.callStack) {
+          items.push({ sw: box("rgba(0, 185, 160, 0.35)"), label: "A stack frame" }, { sw: box("rgba(199, 146, 234, 0.4)"), label: "The next frame (frames alternate these tints)" }, { sw: text("5c45", "color:#3ddc84;text-decoration:underline 1px #3ddc84"), label: "Saved return address of a frame" }, { sw: text("4141", "background:rgba(255,50,50,.75);color:#fff"), label: "Return address overwritten (overflow!)" });
+        }
+        if (!items.length)
+          return null;
+        items.push({ sw: text("sp", "border:1px dashed red;color:#ddd;padding:0 3px"), label: "Where a tracked register points (the site's track command)" });
+        return {
+          inline: s.changes ? changeInline : [],
+          items,
+          notes: ["Colours apply to both the hex bytes and their ASCII column."]
+        };
+      }
+      case "disassembly": {
+        const items = [
+          { sw: text("4400: mov", "color:#ff5050;font-weight:bold;background:rgba(255,80,80,.16);box-shadow:inset 2px 0 #ff5050;padding-left:3px"), label: "Current instruction (pc)" },
+          { sw: text("4558: call", "background:#00a;color:#fff;font-weight:bold"), label: "Breakpoint (click a row, or: break 4558)" }
+        ];
+        if (s.arrows) {
+          items.push({ sw: line("rgba(160,180,200,.8)"), label: "Jump forward" }, { sw: line("rgba(199,146,234,.9)"), label: "Jump backward (a loop)" }, { sw: line("#3ddc84", false, 2.2), label: "Jump at pc: will be taken (flags in sr)" }, { sw: line("#ff6b6b", true), label: "Jump at pc: won't be taken" });
+        }
+        if (s.comments)
+          items.push({ sw: text("; note", "color:#8fbf7f;font-style:italic"), label: "Your comment (Alt+; or right-click to add)" });
+        if (s.syntax) {
+          const syn = [
+            ["4400:", "addr", "Address"],
+            ["3140 0044", "bytes", "Instruction bytes"],
+            ["<main>", "label", "Function label"],
+            ["mov add", "mnemonic", "Instruction"],
+            ["call jz ret", "flow", "Control flow"],
+            ["push pop", "stack", "Stack"],
+            ["cmp tst", "compare", "Compare / test"],
+            ["r15 sp", "reg", "Register"],
+            ["#0x4400", "imm", "Immediate value"],
+            ["&0x015c", "abs", "Absolute address"],
+            ["0x2(sp)", "num", "Offset / number"],
+            ['">> "', "str", "String at that address"],
+            ["[overwritten]", "comment", "Code changed since it was loaded"]
+          ];
+          for (const [t, k, label] of syn)
+            items.push({ sw: text(t, `color:${SYNTAX[k]}`), label });
+        }
+        return { inline: [], items, notes: s.arrows ? ["Arrows are drawn in the gutter left of the addresses."] : [] };
+      }
+      case "current": {
+        const items = [];
+        if (s.comments)
+          items.push({ sw: text("; note", "color:#8fbf7f;font-style:italic"), label: "Your comment on this instruction" });
+        if (!items.length && !s.syntax)
+          return null;
+        return { inline: [], items, notes: s.syntax ? ["Syntax colours are the same as in the Disassembly key."] : [] };
+      }
+      case "callstack": {
+        if (!s.callStack)
+          return null;
+        return {
+          inline: [],
+          items: [
+            { sw: text("main", "color:#d4b46a"), label: "Frame seen being called (exact)" },
+            { sw: text("~getsn", "color:#d4b46a"), label: "Found by scanning the stack after a continue or step over (best guess)" },
+            { sw: text("returns to …", "color:#7f8c99"), label: "Where the frame returns, and where that address is saved" },
+            { sw: text("⚠ overwritten", "color:#ff6b6b;font-weight:bold"), label: "Its saved return address was overwritten" },
+            { sw: text("sp→#0+4", "color:#82aaff"), label: "Register points into frame #0, 4 bytes in" }
+          ],
+          notes: ["Innermost frame first. Click a frame to show its code and its stack bytes."]
+        };
+      }
+      case "history":
+        return {
+          inline: [],
+          items: [
+            { sw: text("#3 4404 mov", "background:rgba(236,147,0,.28);color:#fff"), label: "Where the CPU is now" },
+            { sw: text("#4 4408 and", "opacity:.45;color:#ddd"), label: "Later steps (dropped if you step from here)" },
+            { sw: text("r15=0001", "color:#ffcb6b"), label: "What the step changed" },
+            { sw: text("⚠ ret to 4141", "color:#ff6b6b;font-weight:bold"), label: "A ret didn't go back to its caller" }
+          ],
+          notes: ["Click a row, drag the slider, or use Alt+[ / Alt+] to move the CPU there."]
+        };
+    }
+    return null;
+  }
+  function swatchEl(sw) {
+    if (sw.kind === "box")
+      return h("span", { class: "mcplus-sw", style: `background:${sw.bg}` });
+    if (sw.kind === "text")
+      return h("span", { class: "mcplus-sample", style: sw.style }, sw.text);
+    const s = h("span", { class: "mcplus-line" });
+    s.innerHTML = `<svg width="26" height="10" viewBox="0 0 26 10"><path d="M1 5 H20" stroke="${sw.color}" stroke-width="${sw.width ?? 1.6}" ${sw.dash ? 'stroke-dasharray="3 2"' : ""} fill="none"/><path d="M25 5 l-5 -3.5 v7 z" fill="${sw.color}"/></svg>`;
+    return s;
+  }
+  function popupContent(title, l) {
+    return h("div", {}, h("b", { class: "mcplus-pop-title" }, `${title} colours`), h("div", { class: "mcplus-pop-grid" }, ...l.items.flatMap((i) => [swatchEl(i.sw), h("span", {}, i.label)])), ...l.notes.map((n) => h("p", {}, n)));
+  }
+  var pop = null;
+  var pinned = null;
+  function hidePop() {
+    pop?.remove();
+    pop = null;
+    pinned?.setAttribute("aria-expanded", "false");
+    pinned = null;
+  }
+  function showPop(btn, content) {
+    pop?.remove();
+    pop = h("div", { class: "mcplus-pop", role: "tooltip", [OURS]: "" }, content);
+    document.body.append(pop);
+    const b = btn.getBoundingClientRect();
+    const r = pop.getBoundingClientRect();
+    pop.style.left = `${Math.max(4, Math.min(b.right - r.width, innerWidth - r.width - 4))}px`;
+    pop.style.top = `${b.bottom + 6 + r.height > innerHeight ? Math.max(4, b.top - r.height - 6) : b.bottom + 6}px`;
+  }
+  function keyEl(title, l) {
+    const btn = h("button", { type: "button", class: "mcplus-key-btn", "aria-label": `${title} colour key`, "aria-expanded": "false" }, "?");
+    const content = () => popupContent(title, l);
+    btn.addEventListener("mouseenter", () => !pinned && showPop(btn, content()));
+    btn.addEventListener("mouseleave", () => !pinned && hidePop());
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (pinned === btn)
+        return hidePop();
+      hidePop();
+      showPop(btn, content());
+      pinned = btn;
+      btn.setAttribute("aria-expanded", "true");
+    });
+    return h("span", { class: "mcplus-key", [OURS]: "" }, ...l.inline.flatMap((i) => [swatchEl(i.sw), h("span", { class: "mcplus-key-label" }, i.label)]), btn);
+  }
+  var HEADERS = [
+    ["registers", "Register State", () => headerByText("Register State")],
+    ["memory", "Memory", () => headerByText("Live Memory Dump")],
+    ["disassembly", "Disassembly", () => headerByText("Disassembly")],
+    ["current", "Current Instruction", () => headerByText("Current Instruction")],
+    ["callstack", "Call Stack", () => document.querySelector(".mcplus-callstack > h2")],
+    ["history", "History", () => document.querySelector(".mcplus-history > h2")]
+  ];
+  function headerByText(t) {
+    for (const el of document.querySelectorAll(".gold-box > h2, .teal-box > h2, h2.h2hide")) {
+      if (el.firstChild?.textContent?.trim() === t)
+        return el;
+    }
+    return null;
+  }
+  var installed = false;
+  function refreshLegends(s) {
+    if (!installed) {
+      installed = true;
+      document.addEventListener("mousedown", (ev) => {
+        if (pinned && pop && !pop.contains(ev.target) && ev.target !== pinned)
+          hidePop();
+      });
+      window.addEventListener("keydown", (ev) => ev.key === "Escape" && pop && hidePop());
+      document.addEventListener("scroll", () => pinned || hidePop(), true);
+    }
+    const sig = JSON.stringify(s);
+    for (const [which, title, find] of HEADERS) {
+      const h2 = find();
+      if (!h2)
+        continue;
+      const old = h2.querySelector(":scope .mcplus-key");
+      if (old?.dataset.sig === sig)
+        continue;
+      old?.remove();
+      const l = legendFor(which, s);
+      if (!l)
+        continue;
+      const el = keyEl(title, l);
+      el.dataset.sig = sig;
+      const tail = h2.lastElementChild;
+      if (tail && tail !== h2.firstElementChild && tail.tagName === "SPAN" && tail.querySelector("button, input"))
+        tail.prepend(el);
+      else
+        h2.append(el);
+    }
+  }
+
   // src/ui/panel.ts
-  var SWATCH = { last: "#ffbe00", recent: "#5096ff" };
   var ROW_WINDOW = 300;
   function describeEntry(entries, j) {
     const e = entries[j];
@@ -2070,8 +2295,7 @@ The site's own level progress is not touched.`))
         if (row)
           this.go(+row.dataset.i);
       });
-      const legend = h("small", {}, h("span", { class: "mcplus-legend", style: `background:${SWATCH.last}` }), "last step", h("span", { class: "mcplus-legend", style: `background:${SWATCH.recent}` }), "before");
-      this.el = h("div", { class: "gold-box mcplus-box mcplus-history", [OURS]: "" }, h("h2", { class: "h2hide" }, h("span", {}, "History"), h("span", {}, legend, layoutToggle(), ...headerExtras)), h("div", { class: "mcplus-controls" }, ...this.btns, this.slider, this.pos), this.status, this.list);
+      this.el = h("div", { class: "gold-box mcplus-box mcplus-history", [OURS]: "" }, h("h2", { class: "h2hide" }, h("span", {}, "History"), h("span", {}, layoutToggle(), ...headerExtras)), h("div", { class: "mcplus-controls" }, ...this.btns, this.slider, this.pos), this.status, this.list);
       session.history.subscribe(() => this.render());
       this.render();
     }
@@ -2220,7 +2444,7 @@ The site's own level progress is not touched.`))
   }
 
   // src/main.ts
-  var VERSION = "0.5.0";
+  var VERSION = "0.5.1";
   var session = null;
   var hooks = installHooks(window, [...API_NAMES], {
     transform: (name, _args, result) => name === "msp430_snapshot_all" && session ? session.transformSnapshot(result) : result,
@@ -2313,6 +2537,7 @@ ${LAYOUT_CSS}`);
       refreshArrows(s, cfg.arrows);
       if (cfg.callStack)
         stack.render(views);
+      refreshLegends(cfg);
     });
     s.history.subscribe(refresh);
     onNotesChange = refresh;

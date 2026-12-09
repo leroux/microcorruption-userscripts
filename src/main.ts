@@ -9,6 +9,7 @@ import { LAYOUT_CSS, installLayout, updateTop } from "./ui/layout";
 import { refreshArrows, refreshChanges, refreshSyntax } from "./ui/features";
 import { applyComments, installNotesUi } from "./ui/notes-ui";
 import { SettingsDialog } from "./ui/settings-ui";
+import { refreshLegends } from "./ui/legends";
 import { h, setInputValue } from "./ui/dom";
 import { HistoryPanel, describeEntry, installShortcuts } from "./ui/panel";
 import { ReactBridge } from "./ui/react";
@@ -114,6 +115,7 @@ function start() {
     refreshFrameMemory(views);
     refreshArrows(s, cfg.arrows);
     if (cfg.callStack) stack.render(views);
+    refreshLegends(cfg);
   });
   s.history.subscribe(refresh);
   onNotesChange = refresh;

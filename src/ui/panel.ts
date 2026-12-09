@@ -4,8 +4,6 @@ import { OURS, h, setInputValue } from "./dom";
 import { REG_NAMES, hex4 } from "./features";
 import { layoutToggle } from "./layout";
 
-/** Opaque versions of the change colours, for the legend on the orange header. */
-const SWATCH = { last: "#ffbe00", recent: "#5096ff" };
 
 const ROW_WINDOW = 300;
 
@@ -72,18 +70,10 @@ export class HistoryPanel {
       const row = (ev.target as Element).closest<HTMLElement>("[data-i]");
       if (row) this.go(+row.dataset.i!);
     });
-    const legend = h(
-      "small",
-      {},
-      h("span", { class: "mcplus-legend", style: `background:${SWATCH.last}` }),
-      "last step",
-      h("span", { class: "mcplus-legend", style: `background:${SWATCH.recent}` }),
-      "before",
-    );
     this.el = h(
       "div",
       { class: "gold-box mcplus-box mcplus-history", [OURS]: "" },
-      h("h2", { class: "h2hide" }, h("span", {}, "History"), h("span", {}, legend, layoutToggle(), ...headerExtras)),
+      h("h2", { class: "h2hide" }, h("span", {}, "History"), h("span", {}, layoutToggle(), ...headerExtras)),
       h("div", { class: "mcplus-controls" }, ...this.btns, this.slider, this.pos),
       this.status,
       this.list,

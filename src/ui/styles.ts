@@ -25,6 +25,9 @@ export const CHANGE = {
   recent: "rgba(80, 150, 255, 0.35)",
 };
 
+/** Opaque versions of the change colours, for swatches on the orange headers. */
+export const SWATCH = { last: "#ffbe00", recent: "#5096ff" };
+
 export const CSS_TEXT = `
 ${Object.entries(SYNTAX)
   .map(([k, c]) => `::highlight(mc-${k}) { color: ${c}; }`)
@@ -138,6 +141,25 @@ html.mcplus-nostack .mcplus-callstack { display: none !important; }
 .mcplus-layout-toggle { background: rgba(0,0,0,.2); color: #26343e; border: 1px solid rgba(0,0,0,.35); border-radius: 3px;
   font: bold 11px monospace; padding: 0 6px; cursor: pointer; margin-left: 8px; }
 .mcplus-row .bad { color: #ff6b6b; font-weight: bold; }
+/* colour keys on box headers */
+h2:has(> .mcplus-key) { display: flex; align-items: center; gap: 6px; }
+h2 > .mcplus-key { margin-left: auto; }
+h2 > span:has(> .mcplus-key) { display: inline-flex; align-items: center; }
+.mcplus-key { display: inline-flex; align-items: center; gap: 3px; font: 11px/1 sans-serif; font-weight: normal; white-space: nowrap; }
+.mcplus-key .mcplus-sw { width: 9px; height: 9px; border: 1px solid rgba(0,0,0,.5); margin-left: 5px; }
+.mcplus-key-label { opacity: .85; }
+.mcplus-key-btn { margin: 0 4px 0 6px; width: 17px; height: 17px; padding: 0; border-radius: 50%; cursor: help;
+  border: 1px solid rgba(0,0,0,.4); background: rgba(0,0,0,.18); color: inherit; font: bold 11px/15px sans-serif; text-align: center; }
+.mcplus-key-btn:hover, .mcplus-key-btn[aria-expanded="true"] { background: rgba(0,0,0,.4); color: #fff; }
+.mcplus-pop { position: fixed; z-index: 10002; max-width: 380px; padding: 10px 12px; background: #1d2630; color: #dde3e8;
+  border: 1px solid #4a5a6a; border-radius: 5px; box-shadow: 0 6px 24px rgba(0,0,0,.55); font: 12px/1.4 sans-serif; }
+.mcplus-pop-title { display: block; margin-bottom: 6px; color: #5fd7c8; text-transform: uppercase; font-size: 11px; letter-spacing: .06em; }
+.mcplus-pop-grid { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; }
+.mcplus-pop-grid > :nth-child(odd) { justify-self: start; }
+.mcplus-pop p { margin: 8px 0 0; color: #93a1ad; font: inherit; }
+.mcplus-pop .mcplus-sw { display: inline-block; width: 14px; height: 12px; border: 1px solid rgba(255,255,255,.25); }
+.mcplus-sample { font: 12px/16px monospace; padding: 0 2px; border-radius: 2px; white-space: pre; }
+.mcplus-line svg { display: block; }
 .mcplus-legend { display: inline-block; width: 9px; height: 9px; margin: 0 3px 0 8px; vertical-align: middle; border: 1px solid rgba(0,0,0,.5); }
 `;
 

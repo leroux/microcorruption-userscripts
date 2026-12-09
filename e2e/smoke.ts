@@ -167,6 +167,16 @@ check("3-column layout fits without page scrolling", fit.grid === "grid" && fit.
   await page.evaluate(() => localStorage.removeItem("mcplus.notes.Novosibirsk"));
 }
 
+// ---- colour keys
+{
+  check("every box header has a colour key", (await page.locator(".mcplus-key").count()) === 6, await page.locator(".mcplus-key").count());
+  await page.locator('.mcplus-key-btn[aria-label="Disassembly colour key"]').click();
+  const pop = await page.locator(".mcplus-pop").innerText();
+  check("disassembly key explains arrows, pc and breakpoints", /loop/.test(pop) && /Current instruction/.test(pop) && /Breakpoint/.test(pop), pop);
+  await page.keyboard.press("Escape");
+  check("Escape closes the key", (await page.locator(".mcplus-pop").count()) === 0);
+}
+
 // ---- settings window
 {
   const hl = (n: string) => page.evaluate((n) => (CSS as any).highlights.get(n)?.size ?? 0, n);
@@ -176,6 +186,13 @@ check("3-column layout fits without page scrolling", fit.grid === "grid" && fit.
   await box("Syntax highlighting").uncheck();
   await box("Branch arrows").uncheck();
   await page.waitForTimeout(300);
+  check("keys drop switched-off features", !(await page.evaluate(() => {
+    const b = document.querySelector<HTMLElement>('.mcplus-key-btn[aria-label="Disassembly colour key"]')!;
+    b.dispatchEvent(new MouseEvent("mouseenter"));
+    const t = document.querySelector(".mcplus-pop")?.textContent ?? "";
+    b.dispatchEvent(new MouseEvent("mouseleave"));
+    return /loop/.test(t);
+  })));
   check("switching off syntax + arrows removes them", (await hl("mc-mnemonic")) === 0 && (await page.locator("#asmbox > svg").count()) === 0);
   await page.evaluate(() => localStorage.setItem("mcplus.notes.Test", JSON.stringify({ comments: { "4400": "x" } })));
   await page.locator(".mcplus-settings button", { hasText: "Clear all Microcorruption+ data" }).click();

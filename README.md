@@ -71,6 +71,11 @@ Disassembly | registers, memory, call stack | current instruction, history, cons
 fitting the window without page scrolling. Toggle with the `▥ 3 col` button in the History
 header or in Settings (remembered; only on screens at least 1100×600).
 
+### Colour keys
+Every box header has a **?** that shows what its colours mean (hover, or click to keep it
+open); Register State and Live Memory Dump also show the last-step / before swatches inline.
+Keys only list features that are switched on.
+
 ### Settings
 The **⚙** button in the History header (or `settings` in the debugger console) opens a window to:
 
