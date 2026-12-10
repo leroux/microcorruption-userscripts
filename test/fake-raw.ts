@@ -1,7 +1,7 @@
 /**
  * A fake msp430_* API with the same calling conventions and quirks as the
- * real one: JSON string results, string states, and output/reason that are
- * consumed when read via snapshot_all.
+ * real one: JSON string results, string states, and output/reason/unlocked
+ * that are consumed when read via snapshot_all.
  */
 export class FakeCpu {
   regs = new Array(16).fill(0);
@@ -11,6 +11,9 @@ export class FakeCpu {
   state = 0;
   output = "";
   reason = "";
+  unlocked = false;
+  /** Whether the CPU unlocks the door when it turns off. */
+  unlocksAtOff = false;
   /** Instruction index at which the program asks for input. */
   promptAt = 20;
   /** Instruction index at which the CPU turns off. */
@@ -31,6 +34,7 @@ export class FakeCpu {
     this.mem.fill(0);
     this.steps = this.count = this.state = 0;
     this.output = this.reason = "";
+    this.unlocked = false;
   }
 
   /** Executes one instruction; false if it can't run. */
@@ -50,7 +54,8 @@ export class FakeCpu {
     if (this.count === this.offAt) {
       this.state = 2;
       this.output += "bye";
-      this.reason = "CPUOFF flag set";
+      this.reason = this.unlocksAtOff ? "Door Unlocked." : "CPUOFF flag set";
+      this.unlocked = this.unlocksAtOff;
     }
     return true;
   }
@@ -111,10 +116,11 @@ export class FakeCpu {
           steps: self.steps,
           output: self.output,
           reason: self.reason,
-          unlocked: false,
+          unlocked: self.unlocked,
         };
         self.output = "";
         self.reason = "";
+        self.unlocked = false;
         return J(d);
       },
       msp430_insns: (_c: string, addr: string) => J({ insns: [self.insnText(Number(addr))] }),

@@ -42,8 +42,8 @@ export interface RewindResult {
  * Observes the page's emulator calls, records history, and can move the CPU
  * to any recorded point.
  *
- * Output handling: msp430_snapshot_all hands out console output and the stop
- * reason once and then forgets them. When we read a snapshot ourselves we keep
+ * Output handling: msp430_snapshot_all hands out console output, the stop
+ * reason and the "unlocked" flag once and then forgets them. When we read a snapshot ourselves we keep
  * that text in `carry` and add it to the page's next snapshot, so the page
  * still shows everything. We also keep a full transcript, so the console can
  * be restored when rewinding.
@@ -53,7 +53,7 @@ export class Session {
   cpu: string | null = null;
   /** Full console output, in order; entries store their offset into it. */
   transcript = "";
-  private carry = { output: "", reason: "" };
+  private carry: Carry = NO_CARRY;
   private pending: { reason: string; action?: Action } | null = null;
   /** True while we drive the emulator ourselves (replay). */
   private busy = false;
@@ -78,7 +78,7 @@ export class Session {
       this.cpu = cpu;
       this.pending = null;
       this.transcript = "";
-      this.carry = { output: "", reason: "" };
+      this.carry = NO_CARRY;
       this.history.clear();
       return;
     }
@@ -126,10 +126,13 @@ export class Session {
     const d = obj.data;
     const fresh: string = d.output ?? "";
     if (fresh) this.transcript += fresh;
-    if (!this.carry.output && !this.carry.reason) return result;
-    d.output = this.carry.output + fresh;
-    if (!d.reason) d.reason = this.carry.reason;
-    this.carry = { output: "", reason: "" };
+    const c = this.carry;
+    if (!c.output && !c.reason && !c.unlocked) return result;
+    d.output = c.output + fresh;
+    if (!d.reason) d.reason = c.reason;
+    // The page shows its "Door Unlocked" dialog only if it sees this flag.
+    if (c.unlocked) d.unlocked = true;
+    this.carry = NO_CARRY;
     return typeof result === "string" ? JSON.stringify(obj) : obj;
   }
 
@@ -138,9 +141,10 @@ export class Session {
     const s = this.emu.snapshotRaw(cpu);
     if (s.output) {
       this.transcript += s.output;
-      this.carry.output += s.output;
+      this.carry = { ...this.carry, output: this.carry.output + s.output };
     }
-    if (s.reason) this.carry.reason = s.reason;
+    if (s.reason) this.carry = { ...this.carry, reason: s.reason };
+    if (s.unlocked) this.carry = { ...this.carry, unlocked: true };
     return s;
   }
 
@@ -208,9 +212,11 @@ export class Session {
       this.carry = {
         output: this.transcript.slice(0, target.meta.outLen ?? 0),
         reason: target.meta.state === CpuState.Off ? (target.meta.stopReason ?? "") : "",
+        // rewinding to a solved point should not pop the dialog up again
+        unlocked: false,
       };
     } else {
-      this.carry = { output: "", reason: "" };
+      this.carry = NO_CARRY;
     }
     this.ui?.refresh();
     this.lastRewind = { ok: true, mode };
@@ -266,6 +272,14 @@ export class Session {
     this.emu.setRegs(cpu, regs);
   }
 }
+
+/** One-shot snapshot fields we read on the page's behalf, for its next snapshot. */
+interface Carry {
+  output: string;
+  reason: string;
+  unlocked: boolean;
+}
+const NO_CARRY: Carry = Object.freeze({ output: "", reason: "", unlocked: false });
 
 /** The instruction that ran, from the disassembly recorded before it ("b012 c645      call\t#0x45c6"). */
 function parseExecuted(pc: number, insn: unknown): Executed | null {

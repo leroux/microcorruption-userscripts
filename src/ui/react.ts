@@ -34,9 +34,14 @@ export class ReactBridge implements PageUi {
   }
 
   refresh(): boolean {
+    return this.setPolling(true);
+  }
+
+  /** Turn the page's emulator polling loop on or off. */
+  setPolling(on: boolean): boolean {
     const p = this.props();
     if (!p) return false;
-    p.setCpuDisplayUpdate(true);
+    p.setCpuDisplayUpdate(on);
     return true;
   }
 

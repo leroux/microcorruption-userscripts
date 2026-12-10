@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microcorruption+
 // @namespace    https://github.com/leroux/microcorruption-userscripts
-// @version      0.5.2
+// @version      0.5.3
 // @description  Debugger upgrades for microcorruption.com: execution history / time travel, change highlighting, and more.
 // @match        https://microcorruption.com/*
 // @run-at       document-start
@@ -15,10 +15,10 @@
     // Two installed copies (say, one from GitHub and one from the dev server)
     // would hook the emulator twice and fight; the first one to run wins.
     if (window.__mcplusLoaded) {
-      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.5.2" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
+      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.5.3" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
       return;
     }
-    window.__mcplusLoaded = "0.5.2" + ("" ? ", " + "" : "");
+    window.__mcplusLoaded = "0.5.3" + ("" ? ", " + "" : "");
 (() => {
 
   // src/emu.ts
@@ -635,7 +635,7 @@
     history = new History;
     cpu = null;
     transcript = "";
-    carry = { output: "", reason: "" };
+    carry = NO_CARRY;
     pending = null;
     busy = false;
     lastRewind = null;
@@ -654,7 +654,7 @@
         this.cpu = cpu;
         this.pending = null;
         this.transcript = "";
-        this.carry = { output: "", reason: "" };
+        this.carry = NO_CARRY;
         this.history.clear();
         return;
       }
@@ -697,22 +697,27 @@
       const fresh = d.output ?? "";
       if (fresh)
         this.transcript += fresh;
-      if (!this.carry.output && !this.carry.reason)
+      const c = this.carry;
+      if (!c.output && !c.reason && !c.unlocked)
         return result;
-      d.output = this.carry.output + fresh;
+      d.output = c.output + fresh;
       if (!d.reason)
-        d.reason = this.carry.reason;
-      this.carry = { output: "", reason: "" };
+        d.reason = c.reason;
+      if (c.unlocked)
+        d.unlocked = true;
+      this.carry = NO_CARRY;
       return typeof result === "string" ? JSON.stringify(obj) : obj;
     }
     snapshot(cpu) {
       const s = this.emu.snapshotRaw(cpu);
       if (s.output) {
         this.transcript += s.output;
-        this.carry.output += s.output;
+        this.carry = { ...this.carry, output: this.carry.output + s.output };
       }
       if (s.reason)
-        this.carry.reason = s.reason;
+        this.carry = { ...this.carry, reason: s.reason };
+      if (s.unlocked)
+        this.carry = { ...this.carry, unlocked: true };
       return s;
     }
     capture(cpu, reason, action) {
@@ -766,10 +771,11 @@
       if (this.ui?.resetDisplay()) {
         this.carry = {
           output: this.transcript.slice(0, target.meta.outLen ?? 0),
-          reason: target.meta.state === CpuState.Off ? target.meta.stopReason ?? "" : ""
+          reason: target.meta.state === CpuState.Off ? target.meta.stopReason ?? "" : "",
+          unlocked: false
         };
       } else {
-        this.carry = { output: "", reason: "" };
+        this.carry = NO_CARRY;
       }
       this.ui?.refresh();
       this.lastRewind = { ok: true, mode };
@@ -823,6 +829,7 @@
       this.emu.setRegs(cpu, regs);
     }
   }
+  var NO_CARRY = Object.freeze({ output: "", reason: "", unlocked: false });
   function parseExecuted(pc, insn) {
     const m = /^((?:[0-9a-f]{4} ?){1,3})\s+([a-z]+(?:\.[bw])?)/i.exec(String(insn ?? ""));
     if (!m)
@@ -1662,6 +1669,101 @@ ${note}` : "");
     }
     inner.replaceChildren(...parts);
     place();
+  }
+
+  // src/ui/copy.ts
+  var BOXES = "#asmbox, #memorybox";
+  function installLineCopy() {
+    document.addEventListener("copy", (ev) => {
+      const sel = getSelection();
+      if (!sel || sel.rangeCount === 0 || sel.isCollapsed || !ev.clipboardData)
+        return;
+      const range = sel.getRangeAt(0);
+      const common = range.commonAncestorContainer;
+      const box = (common instanceof Element ? common : common.parentElement)?.closest(BOXES);
+      if (!box)
+        return;
+      const lines = [];
+      for (const pre of box.querySelectorAll("pre")) {
+        if (!range.intersectsNode(pre))
+          continue;
+        const part = document.createRange();
+        part.selectNodeContents(pre);
+        if (pre.contains(range.startContainer))
+          part.setStart(range.startContainer, range.startOffset);
+        if (pre.contains(range.endContainer))
+          part.setEnd(range.endContainer, range.endOffset);
+        lines.push(part.toString().replace(/\r?\n$/, ""));
+      }
+      if (lines.length === 0)
+        return;
+      ev.clipboardData.setData("text/plain", lines.join(`
+`));
+      ev.preventDefault();
+    });
+  }
+
+  // src/ui/input-guard.ts
+  var RUNS = new Set(["msp430_step", "msp430_step_over", "msp430_step_out", "msp430_stepn", "msp430_continue", "msp430_send_input", "msp430_reset"]);
+  var CHECK_MS = 700;
+
+  class InputGuard {
+    session;
+    bridge;
+    dismissed = false;
+    misses = 0;
+    timer = null;
+    constructor(session, bridge) {
+      this.session = session;
+      this.bridge = bridge;
+    }
+    onCall(name) {
+      if (RUNS.has(name)) {
+        this.dismissed = false;
+        this.misses = 0;
+      }
+    }
+    install() {
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && ev.target?.id === "io_input_box")
+          this.dismissed = true;
+      }, true);
+      document.addEventListener("click", (ev) => {
+        if (ev.target?.closest?.("#io_wait"))
+          this.dismissed = true;
+      }, true);
+      this.timer ??= setInterval(() => this.check(), CHECK_MS);
+    }
+    check() {
+      const cpu = this.session.cpu;
+      if (!cpu || this.dismissed || !document.getElementById("asmbox") || document.getElementById("io_input_box")) {
+        this.misses = 0;
+        return;
+      }
+      let state;
+      try {
+        state = this.session.emu.state(cpu);
+      } catch {
+        return;
+      }
+      if (state !== CpuState.WaitingInput) {
+        this.misses = 0;
+        return;
+      }
+      if (++this.misses < 2)
+        return;
+      console.warn(`[mc+] the CPU is waiting for input but the site's input box is not open; asking the site to show it (attempt ${this.misses - 1})`);
+      if (this.misses === 2)
+        this.bridge.refresh();
+      else {
+        this.bridge.setPolling(false);
+        setTimeout(() => this.bridge.refresh(), 50);
+      }
+      if (this.misses >= 6) {
+        console.error("[mc+] could not get the site to show its input box; please report this with the console log");
+        this.dismissed = true;
+      }
+    }
   }
 
   // src/ui/layout.ts
@@ -2521,10 +2623,13 @@ The site's own level progress is not touched.`))
       return true;
     }
     refresh() {
+      return this.setPolling(true);
+    }
+    setPolling(on) {
       const p = this.props();
       if (!p)
         return false;
-      p.setCpuDisplayUpdate(true);
+      p.setCpuDisplayUpdate(on);
       return true;
     }
     print(text) {
@@ -2538,16 +2643,21 @@ The site's own level progress is not touched.`))
   }
 
   // src/main.ts
-  var VERSION = "0.5.2";
+  var VERSION = "0.5.3";
   var session = null;
+  var guard = null;
   var hooks = installHooks(window, [...API_NAMES], {
     transform: (name, _args, result) => name === "msp430_snapshot_all" && session ? session.transformSnapshot(result) : result,
-    after: (name, args, result) => session?.onCall(name, args, result),
+    after: (name, args, result) => {
+      session?.onCall(name, args, result);
+      guard?.onCall(name);
+    },
     onReady: () => console.info("[mc+] emulator API hooked")
   });
   var bridge = new ReactBridge;
   session = new Session(new Emu(hooks.raw), bridge);
   var s = session;
+  guard = new InputGuard(s, bridge);
   window.mcplus = {
     session: s,
     history: s.history,
@@ -2608,6 +2718,8 @@ ${LAYOUT_CSS}`);
     const stack = new CallStackBox(s);
     const listing = new ListingReader;
     installShortcuts(panel, s);
+    installLineCopy();
+    guard?.install();
     installNotesUi({ notes: notesHere, pc: () => s.history.current?.regs[0], print: (t) => bridge.print(t) || console.log(t) });
     refresh = onPageChange(() => {
       if (!document.getElementById("asmbox"))

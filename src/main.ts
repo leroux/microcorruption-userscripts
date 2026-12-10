@@ -4,6 +4,8 @@ import { Notes, notesKey } from "./notes";
 import { SettingsStore } from "./settings";
 import { Session } from "./session";
 import { CallStackBox, ListingReader, currentFrames, describeStackAddr, refreshFrameMemory } from "./ui/callstack";
+import { installLineCopy } from "./ui/copy";
+import { InputGuard } from "./ui/input-guard";
 import { onPageChange } from "./ui/dom";
 import { LAYOUT_CSS, installLayout, updateTop } from "./ui/layout";
 import { refreshArrows, refreshChanges, refreshSyntax } from "./ui/features";
@@ -19,16 +21,21 @@ declare const __VERSION__: string;
 const VERSION = typeof __VERSION__ === "string" ? __VERSION__ : "dev";
 
 let session: Session | null = null;
+let guard: InputGuard | null = null;
 
 // Must run before the WASM runtime defines window.msp430_* (document-start).
 const hooks = installHooks(window, [...API_NAMES], {
   transform: (name, _args, result) => (name === "msp430_snapshot_all" && session ? session.transformSnapshot(result) : result),
-  after: (name, args, result) => session?.onCall(name, args, result),
+  after: (name, args, result) => {
+    session?.onCall(name, args, result);
+    guard?.onCall(name);
+  },
   onReady: () => console.info("[mc+] emulator API hooked"),
 });
 const bridge = new ReactBridge();
 session = new Session(new Emu(hooks.raw), bridge);
 const s = session;
+guard = new InputGuard(s, bridge);
 
 // Console API for poking at things.
 (window as any).mcplus = {
@@ -95,6 +102,8 @@ function start() {
   const stack = new CallStackBox(s);
   const listing = new ListingReader();
   installShortcuts(panel, s);
+  installLineCopy();
+  guard?.install();
   installNotesUi({ notes: notesHere, pc: () => s.history.current?.regs[0], print: (t) => bridge.print(t) || console.log(t) });
   refresh = onPageChange(() => {
     if (!document.getElementById("asmbox")) return; // not on a debugger page

@@ -64,6 +64,24 @@ describe("Session recording", () => {
     expect(s.transcript).toBe("prompt> ");
   });
 
+  test("the page still sees the unlocked flag when our snapshot consumed it", () => {
+    cpu.unlocksAtOff = true;
+    step(21);
+    page.msp430_send_input("c", "01");
+    // the page's continue runs to CPU off; we capture (and consume) before its poll
+    for (let i = 0; i < 45; i++) page.msp430_step("c");
+    const d = poll();
+    expect(d.state).toBe("2");
+    expect(d.unlocked).toBe(true);
+    expect(d.reason).toBe("Door Unlocked.");
+    expect(poll().unlocked).toBe(false); // once, like the real emulator
+    // rewinding back to the solved point does not pop the dialog up again
+    s.rewind(3);
+    poll();
+    s.rewind(s.history.length - 1);
+    expect(poll().unlocked).toBe(false);
+  });
+
   test("continue is captured when the page's poll sees the CPU stop", () => {
     page.msp430_continue("c");
     expect(s.history.length).toBe(1);

@@ -22,7 +22,7 @@ the second turns itself off and says so in the browser console.
 - **Change highlighting**: regs and memory bytes changed by the last step (amber) and the N steps before (blue). Register tooltips show previous value and last write.
 - **Call stack**: frames tracked exactly on `call`/`ret` while stepping, stack-scan fallback after `continue` (`~`). Return-address slot per frame; clobbered return addresses flagged in the call stack, memory dump and History (`⚠ ret to 4141`).
 - **Stack frames in memory**: tinted frame bytes, numbered brackets in a left gutter (span folded `*` rows), return slots underlined.
-- **Disassembly**: MSP430 syntax highlighting; branch arrows (loops purple, taken/not-taken at pc from `sr` flags).
+- **Disassembly**: MSP430 syntax highlighting; branch arrows (loops purple, taken/not-taken at pc from `sr` flags). Copying from the disassembly or memory dump gives one line per row (no blank lines in Firefox or rich-text editors).
 - **Comments**: per instruction, per level. `Alt+;`, right-click, or console `comment <addr> [text]`, `notes [export|import|clear]`.
 - **Three-column layout** that fits the viewport (toggle in History header).
 - **Colour keys**: `?` on each box header.
@@ -37,8 +37,11 @@ names at `document-start` and wraps each function as the WASM runtime defines it
 
 - After any call that changes the CPU, it records registers plus a byte diff of memory
   (`src/session.ts`, `src/history.ts`).
-- `msp430_snapshot_all` hands out console output only once; the script forwards anything it
-  reads to the page and keeps a transcript so the console can be restored on rewind.
+- `msp430_snapshot_all` hands out console output, the stop reason and the "unlocked" flag only
+  once; the script forwards anything it reads to the page (so its "Door Unlocked" dialog still
+  appears) and keeps a transcript so the console can be restored on rewind.
+- If the CPU waits for input but the site's input box isn't open (and you didn't dismiss it),
+  the script asks the site to show it and logs a `[mc+]` warning (`src/ui/input-guard.ts`).
 - Rewind = `reset` + `stepn` to the recorded cycle counts (+ pc, since some instructions take
   no cycles), re-sending input and edits at the right points (`src/replay.ts`). The page is
   then redrawn through its own React callbacks (`src/ui/react.ts`).
@@ -63,6 +66,7 @@ bun run e2e:live      # same, against microcorruption.com
 BROWSER=firefox bun run e2e   # in Firefox (first: bunx playwright-core install firefox)
 SANDBOX=1 bun run e2e         # exercise the sandboxed-manager injection path
 bun e2e/shots.ts out/ # screenshots of each pane
+bun e2e/unlock.ts     # a Novosibirsk solution shows the "Door Unlocked" dialog
 ```
 
 To develop against the dev server: run `bun run dev`, open the localhost URL above, tick
