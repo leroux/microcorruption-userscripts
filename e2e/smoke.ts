@@ -181,8 +181,8 @@ check("3-column layout fits without page scrolling", fit.grid === "grid" && fit.
 // ---- settings window
 {
   const hl = (n: string) => page.evaluate((n) => (CSS as any).highlights.get(n)?.size ?? 0, n);
-  await page.locator(".mcplus-gear").click();
-  check("settings window opens from the gear", (await page.locator(".mcplus-settings").count()) === 1);
+  await page.locator("#nav .mcplus-nav-settings").click();
+  check("settings window opens from the top bar", (await page.locator(".mcplus-settings").count()) === 1);
   const box = (label: string) => page.locator(".mcplus-check", { hasText: label }).locator("input");
   await box("Syntax highlighting").uncheck();
   await box("Branch arrows").uncheck();
@@ -195,6 +195,14 @@ check("3-column layout fits without page scrolling", fit.grid === "grid" && fit.
     return /loop/.test(t);
   })));
   check("switching off syntax + arrows removes them", (await hl("mc-mnemonic")) === 0 && (await page.locator("#asmbox > svg").count()) === 0);
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const darkBg = await bg();
+  await page.locator(".mcplus-check", { hasText: "Solarized Light" }).locator("input").check();
+  await page.waitForTimeout(200);
+  check("Solarized Light recolours the page", (await bg()) === "rgb(253, 246, 227)", await bg());
+  await page.locator(".mcplus-check", { hasText: "Dracula" }).locator("input").check();
+  await page.waitForTimeout(200);
+  check("Dracula recolours the page", (await bg()) === "rgb(40, 42, 54)", await bg());
   await page.evaluate(() => localStorage.setItem("mcplus.notes.Test", JSON.stringify({ comments: { "4400": "x" } })));
   await page.locator(".mcplus-settings button", { hasText: "Clear all Microcorruption+ data" }).click();
   await page.waitForTimeout(400);
@@ -204,6 +212,7 @@ check("3-column layout fits without page scrolling", fit.grid === "grid" && fit.
     !keys.some((k) => k.startsWith("mcplus.") && k !== "mcplus.layout") && keys.includes("cpuid"),
     keys,
   );
+  check("…and restores the dark theme", (await bg()) === darkBg, await bg());
   check("…and turns features back on", (await hl("mc-mnemonic")) > 0 && (await page.locator("#asmbox > svg").count()) === 1);
   await page.keyboard.press("Escape");
   check("Escape closes it", (await page.locator(".mcplus-settings").count()) === 0);

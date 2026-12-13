@@ -1,13 +1,14 @@
 /**
  * The Microcorruption+ settings window: feature switches, layout, and data
- * (comments, history, backup, clear everything). Opened from the ⚙ button in
- * the History header or the "settings" console command.
+ * (comments, history, backup, clear everything). Opened from "⚙ Settings" in
+ * the site's top navigation bar or the "settings" console command.
  */
 import type { Notes } from "../notes";
 import type { Session } from "../session";
 import { DEFAULTS, PREFIX, ownKeys, type Settings, type SettingsStore } from "../settings";
 import { OURS, h } from "./dom";
 import { applyLayout, layoutEnabled } from "./layout";
+import { THEMES, THEME_LABELS } from "./theme";
 
 export interface SettingsDeps {
   settings: SettingsStore;
@@ -164,6 +165,14 @@ export class SettingsDialog {
       return h("label", { class: "mcplus-check" }, r, h("span", {}, h("b", {}, label)));
     };
 
+    // theme
+    const themes = THEMES.map((t) => {
+      const r = h("input", { type: "radio", name: "mcplus-theme" }) as HTMLInputElement;
+      r.checked = v.theme === t;
+      r.addEventListener("change", () => set({ theme: t }));
+      return h("label", { class: "mcplus-check" }, r, h("span", {}, h("b", {}, THEME_LABELS[t])));
+    });
+
     // data
     const notes = d.notesHere();
     const here = Object.keys(notes.data.comments).length;
@@ -255,10 +264,11 @@ export class SettingsDialog {
           h("p", { class: "mcplus-actions" }, button("Reset settings to defaults", () => {
             d.settings.reset();
             d.refresh();
-            this.say(`Settings reset (highlight ${DEFAULTS.recentSteps} steps before, everything on).`);
+            this.say(`Settings reset (highlight ${DEFAULTS.recentSteps} steps before, everything on, dark theme).`);
             this.rerender();
           })),
         ),
+        section("Theme", ...themes),
         section("Layout", radio(true, "Three columns (fits the window)"), radio(false, "Classic (the site's own layout)")),
         section(
           "Data",

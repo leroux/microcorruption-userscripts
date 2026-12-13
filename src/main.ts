@@ -12,10 +12,11 @@ import { refreshArrows, refreshChanges, refreshSyntax } from "./ui/features";
 import { applyComments, installNotesUi } from "./ui/notes-ui";
 import { SettingsDialog } from "./ui/settings-ui";
 import { refreshLegends } from "./ui/legends";
-import { h, setInputValue } from "./ui/dom";
+import { OURS, h, setInputValue } from "./ui/dom";
 import { HistoryPanel, describeEntry, installShortcuts } from "./ui/panel";
 import { ReactBridge } from "./ui/react";
-import { CHANGE, injectStyles } from "./ui/styles";
+import { injectStyles } from "./ui/styles";
+import { applyTheme } from "./ui/theme";
 
 declare const __VERSION__: string;
 const VERSION = typeof __VERSION__ === "string" ? __VERSION__ : "dev";
@@ -62,6 +63,9 @@ const storage = (): Storage | null => {
   }
 };
 const settings = new SettingsStore(storage());
+// Set the theme class straight away (document-start) and on every change.
+applyTheme(settings.value.theme);
+settings.subscribe(() => applyTheme(settings.value.theme));
 
 // Comments, per level (the site can switch levels without a reload).
 const notesByKey = new Map<string, Notes>();
@@ -81,7 +85,7 @@ function notesHere(): Notes {
 (window as any).mcplus.version = VERSION;
 
 function start() {
-  injectStyles(`:root { --mcplus-last: ${CHANGE.last}; --mcplus-recent: ${CHANGE.recent}; }\n${LAYOUT_CSS}`);
+  injectStyles(LAYOUT_CSS);
   installLayout();
   let refresh = () => {};
   const dialog = new SettingsDialog({
@@ -93,12 +97,18 @@ function start() {
     refresh: () => refresh(),
   });
   (window as any).mcplus.openSettings = () => dialog.open();
-  const gear = h("button", { type: "button", class: "mcplus-gear", title: "Microcorruption+ settings (console: settings)", "aria-label": "Settings" }, "⚙");
-  gear.addEventListener("click", (ev) => {
+  // "⚙ Settings" in the site's top navigation bar, on every page
+  const navItem = h(
+    "li",
+    { class: "mcplus-nav", [OURS]: "" },
+    h("a", { href: "#", class: "mcplus-nav-settings", title: "Microcorruption+ settings (console: settings)" }, "⚙ Settings"),
+  );
+  navItem.addEventListener("click", (ev) => {
+    ev.preventDefault();
     ev.stopPropagation();
     dialog.open();
   });
-  const panel = new HistoryPanel(s, [gear]);
+  const panel = new HistoryPanel(s);
   const stack = new CallStackBox(s);
   const listing = new ListingReader();
   installShortcuts(panel, s);
@@ -106,6 +116,8 @@ function start() {
   guard?.install();
   installNotesUi({ notes: notesHere, pc: () => s.history.current?.regs[0], print: (t) => bridge.print(t) || console.log(t) });
   refresh = onPageChange(() => {
+    const nav = document.querySelector("#nav > ul");
+    if (nav && navItem.parentElement !== nav) nav.append(navItem);
     if (!document.getElementById("asmbox")) return; // not on a debugger page
     const cfg = settings.value;
     const root = document.documentElement.classList;

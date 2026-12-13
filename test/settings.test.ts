@@ -27,6 +27,14 @@ describe("settings", () => {
     expect(sanitize({ recentSteps: -3 }).recentSteps).toBe(0);
   });
 
+  test("theme must be a known name", () => {
+    expect(sanitize({}).theme).toBe("dark");
+    expect(sanitize({ theme: "solarized" }).theme).toBe("solarized");
+    expect(sanitize({ theme: "light" }).theme).toBe("light");
+    expect(sanitize({ theme: "neon" }).theme).toBe("dark");
+    expect(sanitize({ theme: 3 }).theme).toBe("dark");
+  });
+
   test("persist, reload and reset", () => {
     const store = new MemStore();
     const s = new SettingsStore(store);

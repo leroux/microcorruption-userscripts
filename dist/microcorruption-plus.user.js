@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microcorruption+
 // @namespace    https://github.com/leroux/microcorruption-userscripts
-// @version      0.5.3
+// @version      0.6.0
 // @description  Debugger upgrades for microcorruption.com: execution history / time travel, change highlighting, and more.
 // @match        https://microcorruption.com/*
 // @run-at       document-start
@@ -15,10 +15,10 @@
     // Two installed copies (say, one from GitHub and one from the dev server)
     // would hook the emulator twice and fight; the first one to run wins.
     if (window.__mcplusLoaded) {
-      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.5.3" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
+      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.6.0" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
       return;
     }
-    window.__mcplusLoaded = "0.5.3" + ("" ? ", " + "" : "");
+    window.__mcplusLoaded = "0.6.0" + ("" ? ", " + "" : "");
 (() => {
 
   // src/emu.ts
@@ -221,6 +221,549 @@
     }
   }
 
+  // src/ui/theme.ts
+  var THEMES = ["dark", "light", "solarized", "solarized-dark", "dracula", "contrast"];
+  var THEME_LABELS = {
+    dark: "Dark (the site's own colours)",
+    light: "Light",
+    solarized: "Solarized Light",
+    "solarized-dark": "Solarized Dark",
+    dracula: "Dracula",
+    contrast: "High contrast"
+  };
+  var DARK = {
+    syntax: {
+      addr: "#7f8c99",
+      bytes: "#5d6e7d",
+      label: "#d4b46a",
+      mnemonic: "#e8e8e8",
+      flow: "#ff9e57",
+      stack: "#c792ea",
+      compare: "#5fd7c8",
+      reg: "#82aaff",
+      imm: "#b5e07a",
+      abs: "#ffcb6b",
+      num: "#f78c6c",
+      rel: "#ff9e57",
+      sym: "#9aa7b3",
+      str: "#e5c07b",
+      comment: "#ff6b6b"
+    },
+    hl: {
+      last: "rgba(255, 190, 0, 0.55)",
+      lastFg: "#fff",
+      recent: "rgba(80, 150, 255, 0.35)",
+      frameA: "rgba(0, 185, 160, 0.26)",
+      frameB: "rgba(199, 146, 234, 0.3)",
+      retslot: "#3ddc84",
+      retbad: "rgba(255, 50, 50, 0.75)",
+      retbadFg: "#fff"
+    },
+    vars: {
+      "page-bg": "#1d272f",
+      "page-fg": "#fff",
+      panel: "#1d2630",
+      "panel-fg": "#dde3e8",
+      fg: "#e8e8e8",
+      row: "#ddd",
+      "row-cur": "#fff",
+      dim: "#7f8c99",
+      muted: "#93a1ad",
+      status: "#9aa7b3",
+      border: "#4a5a6a",
+      rule: "#3a4c5a",
+      btn: "#33475b",
+      "btn-hover": "#45617c",
+      input: "#111a22",
+      "input-fg": "#cfd8df",
+      hover: "rgba(255, 255, 255, 0.06)",
+      shadow: "rgba(0, 0, 0, 0.55)",
+      backdrop: "rgba(5, 10, 15, 0.6)",
+      heading: "#5fd7c8",
+      accent: "#e6a01e",
+      "accent-fg": "#1d2630",
+      good: "#3ddc84",
+      bad: "#ff6b6b",
+      warn: "#ffcb6b",
+      note: "#8fbf7f",
+      "pc-bg": "rgba(255, 80, 80, 0.16)",
+      pc: "#ff5050",
+      "cur-row": "rgba(236, 147, 0, 0.28)",
+      "frame-a": "#2fd3bb",
+      "frame-b": "#d3a6f0",
+      "frame-a-bg": "rgba(0, 185, 160, 0.45)",
+      "frame-b-bg": "rgba(199, 146, 234, 0.5)",
+      "br-fwd": "rgba(160, 180, 200, 0.55)",
+      "br-fwd-head": "rgba(160, 180, 200, 0.7)",
+      "br-back": "rgba(199, 146, 234, 0.65)",
+      "br-back-head": "rgba(199, 146, 234, 0.8)",
+      "sw-last": "#ffbe00",
+      "sw-recent": "#5096ff",
+      "sw-border": "rgba(255, 255, 255, 0.25)",
+      gold: "#ec9300",
+      teal: "#00b9a0",
+      "box-head-fg": "#26343e"
+    }
+  };
+  var LIGHT = {
+    syntax: {
+      addr: "#6a737d",
+      bytes: "#9aa3ad",
+      label: "#8a5a00",
+      mnemonic: "#1f2328",
+      flow: "#c24e00",
+      stack: "#8250df",
+      compare: "#0a7a6a",
+      reg: "#0550ae",
+      imm: "#2f7a00",
+      abs: "#9a6700",
+      num: "#b4361a",
+      rel: "#c24e00",
+      sym: "#57606a",
+      str: "#7d5c00",
+      comment: "#cf222e"
+    },
+    hl: {
+      last: "rgba(255, 190, 0, 0.6)",
+      lastFg: "#000",
+      recent: "rgba(80, 150, 255, 0.28)",
+      frameA: "rgba(0, 170, 145, 0.18)",
+      frameB: "rgba(150, 90, 220, 0.16)",
+      retslot: "#1a7f37",
+      retbad: "rgba(220, 30, 30, 0.8)",
+      retbadFg: "#fff"
+    },
+    vars: {
+      "page-bg": "#f6f8fa",
+      "page-fg": "#1f2328",
+      panel: "#ffffff",
+      "panel-fg": "#1f2328",
+      fg: "#1f2328",
+      row: "#24292f",
+      "row-cur": "#000",
+      dim: "#6a737d",
+      muted: "#57606a",
+      status: "#57606a",
+      border: "#c8d1da",
+      rule: "#d8dee4",
+      btn: "#eef1f4",
+      "btn-hover": "#dde3ea",
+      input: "#ffffff",
+      "input-fg": "#1f2328",
+      hover: "rgba(0, 0, 0, 0.05)",
+      shadow: "rgba(0, 0, 0, 0.2)",
+      backdrop: "rgba(30, 40, 50, 0.35)",
+      heading: "#0a7a6a",
+      accent: "#e6a01e",
+      "accent-fg": "#1d2630",
+      good: "#1a7f37",
+      bad: "#cf222e",
+      warn: "#9a6700",
+      note: "#3f7d2b",
+      "pc-bg": "rgba(255, 80, 80, 0.14)",
+      pc: "#d1242f",
+      "cur-row": "rgba(236, 147, 0, 0.25)",
+      "frame-a": "#0a9a85",
+      "frame-b": "#8250df",
+      "frame-a-bg": "rgba(0, 170, 145, 0.3)",
+      "frame-b-bg": "rgba(150, 90, 220, 0.28)",
+      "br-fwd": "rgba(90, 105, 120, 0.5)",
+      "br-fwd-head": "rgba(90, 105, 120, 0.7)",
+      "br-back": "rgba(130, 80, 223, 0.6)",
+      "br-back-head": "rgba(130, 80, 223, 0.8)",
+      "sw-last": "#ffbe00",
+      "sw-recent": "#5096ff",
+      "sw-border": "rgba(0, 0, 0, 0.25)",
+      gold: "#ec9300",
+      teal: "#00b9a0",
+      "box-head-fg": "#1d2630"
+    }
+  };
+  var SOL = {
+    base03: "#002b36",
+    base02: "#073642",
+    base01: "#586e75",
+    base00: "#657b83",
+    base1: "#93a1a1",
+    base2: "#eee8d5",
+    base3: "#fdf6e3",
+    yellow: "#b58900",
+    orange: "#cb4b16",
+    red: "#dc322f",
+    magenta: "#d33682",
+    violet: "#6c71c4",
+    blue: "#268bd2",
+    cyan: "#2aa198",
+    green: "#859900"
+  };
+  var SOLARIZED = {
+    syntax: {
+      addr: SOL.base1,
+      bytes: SOL.base1,
+      label: SOL.yellow,
+      mnemonic: SOL.base02,
+      flow: SOL.orange,
+      stack: SOL.violet,
+      compare: SOL.cyan,
+      reg: SOL.blue,
+      imm: SOL.green,
+      abs: SOL.yellow,
+      num: SOL.magenta,
+      rel: SOL.orange,
+      sym: SOL.base00,
+      str: SOL.yellow,
+      comment: SOL.red
+    },
+    hl: {
+      last: "rgba(181, 137, 0, 0.4)",
+      lastFg: SOL.base03,
+      recent: "rgba(38, 139, 210, 0.22)",
+      frameA: "rgba(42, 161, 152, 0.18)",
+      frameB: "rgba(108, 113, 196, 0.17)",
+      retslot: SOL.green,
+      retbad: "rgba(220, 50, 47, 0.85)",
+      retbadFg: SOL.base3
+    },
+    vars: {
+      "page-bg": SOL.base3,
+      "page-fg": SOL.base01,
+      panel: SOL.base3,
+      "panel-fg": SOL.base01,
+      fg: SOL.base01,
+      row: SOL.base00,
+      "row-cur": SOL.base02,
+      dim: SOL.base1,
+      muted: SOL.base00,
+      status: SOL.base00,
+      border: "#d3cbb7",
+      rule: "#e4ddc8",
+      btn: SOL.base2,
+      "btn-hover": "#e3dcc6",
+      input: "#fffbf0",
+      "input-fg": SOL.base01,
+      hover: "rgba(88, 110, 117, 0.08)",
+      shadow: "rgba(0, 43, 54, 0.2)",
+      backdrop: "rgba(0, 43, 54, 0.3)",
+      heading: SOL.cyan,
+      accent: SOL.yellow,
+      "accent-fg": SOL.base3,
+      good: SOL.green,
+      bad: SOL.red,
+      warn: SOL.yellow,
+      note: SOL.green,
+      "pc-bg": "rgba(220, 50, 47, 0.12)",
+      pc: SOL.red,
+      "cur-row": "rgba(181, 137, 0, 0.22)",
+      "frame-a": SOL.cyan,
+      "frame-b": SOL.violet,
+      "frame-a-bg": "rgba(42, 161, 152, 0.3)",
+      "frame-b-bg": "rgba(108, 113, 196, 0.3)",
+      "br-fwd": "rgba(101, 123, 131, 0.5)",
+      "br-fwd-head": "rgba(101, 123, 131, 0.7)",
+      "br-back": "rgba(108, 113, 196, 0.6)",
+      "br-back-head": "rgba(108, 113, 196, 0.8)",
+      "sw-last": "#e0b020",
+      "sw-recent": "#5aa5e0",
+      "sw-border": "rgba(0, 43, 54, 0.25)",
+      gold: SOL.yellow,
+      teal: SOL.cyan,
+      "box-head-fg": SOL.base02
+    }
+  };
+  var SOLARIZED_DARK = {
+    syntax: { ...SOLARIZED.syntax, addr: SOL.base01, bytes: SOL.base01, mnemonic: SOL.base1, sym: "#839496" },
+    hl: {
+      last: "rgba(181, 137, 0, 0.5)",
+      lastFg: SOL.base3,
+      recent: "rgba(38, 139, 210, 0.35)",
+      frameA: "rgba(42, 161, 152, 0.25)",
+      frameB: "rgba(108, 113, 196, 0.3)",
+      retslot: SOL.green,
+      retbad: "rgba(220, 50, 47, 0.85)",
+      retbadFg: SOL.base3
+    },
+    vars: {
+      ...DARK.vars,
+      "page-bg": SOL.base03,
+      "page-fg": "#839496",
+      panel: SOL.base02,
+      "panel-fg": SOL.base1,
+      fg: SOL.base1,
+      row: "#839496",
+      "row-cur": SOL.base2,
+      dim: SOL.base01,
+      muted: SOL.base00,
+      status: SOL.base00,
+      border: "#1f4f5c",
+      rule: "#0d3f4b",
+      btn: "#0d4655",
+      "btn-hover": "#16596a",
+      input: "#00212b",
+      "input-fg": SOL.base1,
+      hover: "rgba(147, 161, 161, 0.08)",
+      heading: SOL.cyan,
+      accent: SOL.yellow,
+      "accent-fg": SOL.base03,
+      good: SOL.green,
+      bad: SOL.red,
+      warn: SOL.yellow,
+      note: SOL.green,
+      pc: SOL.red,
+      "pc-bg": "rgba(220, 50, 47, 0.18)",
+      "cur-row": "rgba(181, 137, 0, 0.3)",
+      "frame-a": SOL.cyan,
+      "frame-b": SOL.violet,
+      "frame-a-bg": "rgba(42, 161, 152, 0.45)",
+      "frame-b-bg": "rgba(108, 113, 196, 0.5)",
+      "br-fwd": "rgba(131, 148, 150, 0.5)",
+      "br-fwd-head": "rgba(131, 148, 150, 0.7)",
+      "br-back": "rgba(108, 113, 196, 0.7)",
+      "br-back-head": "rgba(108, 113, 196, 0.9)",
+      gold: SOL.yellow,
+      teal: SOL.cyan,
+      "box-head-fg": SOL.base03
+    }
+  };
+  var DRAC = {
+    bg: "#282a36",
+    line: "#44475a",
+    fg: "#f8f8f2",
+    comment: "#6272a4",
+    cyan: "#8be9fd",
+    green: "#50fa7b",
+    orange: "#ffb86c",
+    pink: "#ff79c6",
+    purple: "#bd93f9",
+    red: "#ff5555",
+    yellow: "#f1fa8c"
+  };
+  var DRACULA = {
+    syntax: {
+      addr: DRAC.comment,
+      bytes: "#525a7e",
+      label: DRAC.yellow,
+      mnemonic: DRAC.fg,
+      flow: DRAC.pink,
+      stack: DRAC.purple,
+      compare: DRAC.cyan,
+      reg: "#9aa5ff",
+      imm: DRAC.green,
+      abs: DRAC.orange,
+      num: DRAC.orange,
+      rel: DRAC.pink,
+      sym: "#a4aac8",
+      str: DRAC.yellow,
+      comment: DRAC.red
+    },
+    hl: {
+      last: "rgba(241, 250, 140, 0.45)",
+      lastFg: DRAC.bg,
+      recent: "rgba(189, 147, 249, 0.35)",
+      frameA: "rgba(139, 233, 253, 0.18)",
+      frameB: "rgba(255, 121, 198, 0.2)",
+      retslot: DRAC.green,
+      retbad: "rgba(255, 85, 85, 0.85)",
+      retbadFg: "#fff"
+    },
+    vars: {
+      ...DARK.vars,
+      "page-bg": DRAC.bg,
+      "page-fg": DRAC.fg,
+      panel: "#21222c",
+      "panel-fg": DRAC.fg,
+      fg: DRAC.fg,
+      row: "#e2e2dc",
+      "row-cur": "#fff",
+      dim: DRAC.comment,
+      muted: "#a4aac8",
+      status: "#a4aac8",
+      border: DRAC.line,
+      rule: "#383a4a",
+      btn: DRAC.line,
+      "btn-hover": "#565a73",
+      input: "#1e1f29",
+      "input-fg": DRAC.fg,
+      hover: "rgba(255, 255, 255, 0.06)",
+      heading: DRAC.cyan,
+      accent: DRAC.purple,
+      "accent-fg": DRAC.bg,
+      good: DRAC.green,
+      bad: DRAC.red,
+      warn: DRAC.yellow,
+      note: DRAC.green,
+      pc: DRAC.red,
+      "pc-bg": "rgba(255, 85, 85, 0.18)",
+      "cur-row": "rgba(68, 71, 90, 0.9)",
+      "frame-a": DRAC.cyan,
+      "frame-b": DRAC.pink,
+      "frame-a-bg": "rgba(139, 233, 253, 0.4)",
+      "frame-b-bg": "rgba(255, 121, 198, 0.45)",
+      "br-fwd": "rgba(98, 114, 164, 0.8)",
+      "br-fwd-head": "rgba(98, 114, 164, 1)",
+      "br-back": "rgba(189, 147, 249, 0.7)",
+      "br-back-head": "rgba(189, 147, 249, 0.9)",
+      "sw-last": "#e8f07a",
+      "sw-recent": DRAC.purple,
+      gold: DRAC.orange,
+      teal: DRAC.purple,
+      "box-head-fg": DRAC.bg
+    }
+  };
+  var CONTRAST = {
+    syntax: {
+      addr: "#b8b8b8",
+      bytes: "#8f8f8f",
+      label: "#ffd700",
+      mnemonic: "#ffffff",
+      flow: "#ffa040",
+      stack: "#e38cff",
+      compare: "#00ffd5",
+      reg: "#79bfff",
+      imm: "#80ff5c",
+      abs: "#ffe14d",
+      num: "#ff9a70",
+      rel: "#ffa040",
+      sym: "#d0d0d0",
+      str: "#ffe14d",
+      comment: "#ff5c5c"
+    },
+    hl: {
+      last: "rgba(255, 215, 0, 0.75)",
+      lastFg: "#000",
+      recent: "rgba(60, 140, 255, 0.55)",
+      frameA: "rgba(0, 220, 190, 0.3)",
+      frameB: "rgba(220, 120, 255, 0.32)",
+      retslot: "#3dff7a",
+      retbad: "#ff2020",
+      retbadFg: "#fff"
+    },
+    vars: {
+      ...DARK.vars,
+      "page-bg": "#000",
+      "page-fg": "#fff",
+      panel: "#0a0a0a",
+      "panel-fg": "#fff",
+      fg: "#fff",
+      row: "#f0f0f0",
+      "row-cur": "#fff",
+      dim: "#b8b8b8",
+      muted: "#c8c8c8",
+      status: "#c8c8c8",
+      border: "#8a8a8a",
+      rule: "#5a5a5a",
+      btn: "#1e1e1e",
+      "btn-hover": "#383838",
+      input: "#000",
+      "input-fg": "#fff",
+      hover: "rgba(255, 255, 255, 0.12)",
+      shadow: "rgba(0, 0, 0, 0.8)",
+      heading: "#00ffd5",
+      accent: "#ffb000",
+      "accent-fg": "#000",
+      good: "#3dff7a",
+      bad: "#ff5c5c",
+      warn: "#ffe14d",
+      note: "#9dff7a",
+      pc: "#ff4040",
+      "pc-bg": "rgba(255, 64, 64, 0.3)",
+      "cur-row": "rgba(255, 176, 0, 0.4)",
+      "frame-a": "#00ffd5",
+      "frame-b": "#e38cff",
+      "frame-a-bg": "rgba(0, 220, 190, 0.55)",
+      "frame-b-bg": "rgba(220, 120, 255, 0.55)",
+      "br-fwd": "rgba(200, 200, 200, 0.75)",
+      "br-fwd-head": "#d0d0d0",
+      "br-back": "rgba(227, 140, 255, 0.9)",
+      "br-back-head": "#e38cff",
+      "sw-border": "rgba(255, 255, 255, 0.6)",
+      gold: "#ffb000",
+      teal: "#00e0c0",
+      "box-head-fg": "#000"
+    }
+  };
+  var PALETTES = {
+    dark: DARK,
+    light: LIGHT,
+    solarized: SOLARIZED,
+    "solarized-dark": SOLARIZED_DARK,
+    dracula: DRACULA,
+    contrast: CONTRAST
+  };
+  var isTheme = (v) => typeof v === "string" && THEMES.includes(v);
+  var v = (name) => `var(--mc-${name})`;
+  var syn = (k) => `var(--mc-syn-${k})`;
+  var scope = (t) => t === "dark" ? ":root" : `html.mcplus-theme-${t}`;
+  function varsCss(t) {
+    const p = PALETTES[t];
+    const decl = [
+      ...Object.entries(p.vars).map(([k, c]) => `--mc-${k}: ${c};`),
+      ...Object.entries(p.syntax).map(([k, c]) => `--mc-syn-${k}: ${c};`),
+      `--mcplus-last: ${p.hl.last};`,
+      `--mcplus-last-fg: ${p.hl.lastFg};`,
+      `--mcplus-recent: ${p.hl.recent};`
+    ];
+    return `${scope(t)} { ${decl.join(" ")} }`;
+  }
+  function highlightCss(t) {
+    const p = PALETTES[t];
+    const s = t === "dark" ? "" : `html.mcplus-theme-${t} `;
+    const rule = (name, body) => `${s}::highlight(${name}) { ${body} }`;
+    return [
+      ...Object.entries(p.syntax).map(([k, c]) => rule(`mc-${k}`, `color: ${c};`)),
+      rule("mc-mem-last", `background-color: ${p.hl.last}; color: ${p.hl.lastFg};`),
+      rule("mc-mem-recent", `background-color: ${p.hl.recent};`),
+      rule("mc-frame-a", `background-color: ${p.hl.frameA};`),
+      rule("mc-frame-b", `background-color: ${p.hl.frameB};`),
+      rule("mc-retslot", `color: ${p.hl.retslot}; text-decoration: underline 1px ${p.hl.retslot};`),
+      rule("mc-retbad", `background-color: ${p.hl.retbad}; color: ${p.hl.retbadFg};`)
+    ].join(`
+`);
+  }
+  var SITE_OVERRIDES = (t) => {
+    const s = `html.mcplus-theme-${t}`;
+    return `
+${s}, ${s} body { background: var(--mc-page-bg); color: var(--mc-page-fg); }
+${s} a, ${s} a:visited, ${s} #tutorial { color: var(--mc-page-fg); }
+${s} .insn { color: var(--mc-fg); }
+${s} .insnlabel { color: var(--mc-syn-label); }
+${s} #memorybox span { border-color: var(--mc-page-bg); }
+${s} .gold-box { border-color: var(--mc-gold); }
+${s} .gold-box h2 { background-color: var(--mc-gold); color: var(--mc-box-head-fg); }
+${s} .teal-box { border-color: var(--mc-teal); }
+${s} .teal-box h2 { background-color: var(--mc-teal); color: var(--mc-box-head-fg); }
+${s} .gold-box, ${s} .teal-box { background: var(--mc-panel); }
+${s} div.myalert_inner { background: var(--mc-panel); color: var(--mc-panel-fg); box-shadow: 0 10px 40px var(--mc-shadow); }
+${s} div#io_output_box { border-color: var(--mc-border); }
+${s} table td, ${s} table th { border-color: var(--mc-border); }
+${s} .page_header { border-bottom-color: var(--mc-border); }
+${s} h3 .highlight { color: var(--mc-fg); }
+${s} .textentrywrap input, ${s} .textentrywrap textarea, ${s} #ioresponses input, ${s} input[type=text], ${s} textarea {
+  background: var(--mc-input); color: var(--mc-input-fg); border: 1px solid var(--mc-border); }
+${s} .button:disabled, ${s} .button:disabled:hover { background: var(--mc-btn); color: var(--mc-dim); }
+`;
+  };
+  var THEME_CSS = [
+    ...THEMES.map(varsCss),
+    ...THEMES.map(highlightCss),
+    ...THEMES.filter((t) => t !== "dark").map(SITE_OVERRIDES)
+  ].join(`
+`);
+  function applyTheme(t) {
+    if (!document.documentElement) {
+      const mo = new MutationObserver(() => {
+        if (!document.documentElement)
+          return;
+        mo.disconnect();
+        applyTheme(t);
+      });
+      mo.observe(document, { childList: true });
+      return;
+    }
+    const root = document.documentElement.classList;
+    for (const name of THEMES)
+      root.toggle(`mcplus-theme-${name}`, name === t && name !== "dark");
+  }
+
   // src/settings.ts
   var DEFAULTS = {
     syntax: true,
@@ -228,7 +771,8 @@
     changes: true,
     recentSteps: 3,
     callStack: true,
-    comments: true
+    comments: true,
+    theme: "dark"
   };
   var PREFIX = "mcplus.";
   var KEY = `${PREFIX}settings`;
@@ -240,6 +784,9 @@
       if (k === "recentSteps") {
         if (typeof v === "number" && Number.isFinite(v))
           out.recentSteps = Math.max(0, Math.min(20, Math.round(v)));
+      } else if (k === "theme") {
+        if (isTheme(v))
+          out.theme = v;
       } else if (typeof v === "boolean")
         out[k] = v;
     }
@@ -1065,90 +1612,57 @@
   }
 
   // src/ui/styles.ts
-  var SYNTAX = {
-    addr: "#7f8c99",
-    bytes: "#5d6e7d",
-    label: "#d4b46a",
-    mnemonic: "#e8e8e8",
-    flow: "#ff9e57",
-    stack: "#c792ea",
-    compare: "#5fd7c8",
-    reg: "#82aaff",
-    imm: "#b5e07a",
-    abs: "#ffcb6b",
-    num: "#f78c6c",
-    rel: "#ff9e57",
-    sym: "#9aa7b3",
-    str: "#e5c07b",
-    comment: "#ff6b6b"
-  };
-  var CHANGE = {
-    last: "rgba(255, 190, 0, 0.55)",
-    recent: "rgba(80, 150, 255, 0.35)"
-  };
-  var SWATCH = { last: "#ffbe00", recent: "#5096ff" };
   var CSS_TEXT = `
-${Object.entries(SYNTAX).map(([k, c]) => `::highlight(mc-${k}) { color: ${c}; }`).join(`
-`)}
-::highlight(mc-mem-last) { background-color: ${CHANGE.last}; color: #fff; }
-::highlight(mc-mem-recent) { background-color: ${CHANGE.recent}; }
-/* stack frames in the memory dump */
-::highlight(mc-frame-a) { background-color: rgba(0, 185, 160, 0.26); }
-::highlight(mc-frame-b) { background-color: rgba(199, 146, 234, 0.3); }
-::highlight(mc-retslot) { color: #3ddc84; text-decoration: underline 1px #3ddc84; }
-::highlight(mc-retbad) { background-color: rgba(255, 50, 50, 0.75); color: #fff; }
+${THEME_CSS}
 
 /* user comments */
 #asmbox pre[data-mcplus-comment]::after, #insndecoded[data-mcplus-comment]::after {
-  content: "  ; " attr(data-mcplus-comment); color: #8fbf7f; font-style: italic; white-space: pre;
+  content: "  ; " attr(data-mcplus-comment); color: var(--mc-note); font-style: italic; white-space: pre;
 }
 .mcplus-menu {
   position: fixed; z-index: 10000; display: flex; flex-direction: column; min-width: 200px; padding: 3px;
-  background: #1d2630; border: 1px solid #4a5a6a; border-radius: 4px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+  background: var(--mc-panel); border: 1px solid var(--mc-border); border-radius: 4px; box-shadow: 0 4px 14px var(--mc-shadow);
 }
 .mcplus-menu button {
-  all: unset; padding: 4px 10px; font: 12px/18px monospace; color: #e8e8e8; white-space: pre; cursor: pointer; border-radius: 2px;
+  all: unset; padding: 4px 10px; font: 12px/18px monospace; color: var(--mc-fg); white-space: pre; cursor: pointer; border-radius: 2px;
 }
-.mcplus-menu button:hover, .mcplus-menu button:focus { background: #33475b; }
+.mcplus-menu button:hover, .mcplus-menu button:focus { background: var(--mc-btn); }
 
 html.mcplus-nocomments [data-mcplus-comment]::after { content: none !important; }
 html.mcplus-nostack .mcplus-callstack { display: none !important; }
 
 /* settings */
-.mcplus-gear { background: rgba(0,0,0,.2); color: #26343e; border: 1px solid rgba(0,0,0,.35); border-radius: 3px;
-  font: 13px/16px sans-serif; padding: 0 5px; margin-left: 4px; cursor: pointer; vertical-align: middle; }
-.mcplus-gear:hover { background: rgba(0,0,0,.35); color: #fff; }
-.mcplus-modal-backdrop { position: fixed; inset: 0; z-index: 10001; background: rgba(5, 10, 15, 0.6);
+.mcplus-modal-backdrop { position: fixed; inset: 0; z-index: 10001; background: var(--mc-backdrop);
   display: flex; align-items: center; justify-content: center; }
 .mcplus-settings { width: min(560px, 94vw); max-height: 90vh; display: flex; flex-direction: column;
-  background: #1d2630; color: #dde3e8; border: 1px solid #4a5a6a; border-radius: 6px; box-shadow: 0 10px 40px rgba(0,0,0,.6);
+  background: var(--mc-panel); color: var(--mc-panel-fg); border: 1px solid var(--mc-border); border-radius: 6px; box-shadow: 0 10px 40px var(--mc-shadow);
   font: 13px/1.45 sans-serif; }
 .mcplus-settings header { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px;
-  background: #e6a01e; color: #1d2630; border-radius: 6px 6px 0 0; }
+  background: var(--mc-accent); color: var(--mc-accent-fg); border-radius: 6px 6px 0 0; }
 .mcplus-settings header h2 { margin: 0; font-size: 17px; }
 .mcplus-settings header small { font-weight: normal; opacity: .75; font-size: 12px; }
 .mcplus-settings-body { overflow: auto; padding: 4px 16px 14px; }
-.mcplus-settings h3 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #5fd7c8; }
+.mcplus-settings h3 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--mc-heading); }
 .mcplus-settings p { margin: 6px 0; font: inherit; color: inherit; }
-.mcplus-settings button { background: #33475b; color: #e8e8e8; border: 1px solid #4a5a6a; border-radius: 3px;
+.mcplus-settings button { background: var(--mc-btn); color: var(--mc-fg); border: 1px solid var(--mc-border); border-radius: 3px;
   padding: 2px 10px; font: 12px/18px sans-serif; cursor: pointer; margin-right: 6px; }
-.mcplus-settings button:hover, .mcplus-settings button:focus-visible { background: #45617c; }
-.mcplus-settings button.mcplus-x { background: none; border: none; color: #1d2630; font-size: 16px; }
+.mcplus-settings button:hover, .mcplus-settings button:focus-visible { background: var(--mc-btn-hover); }
+.mcplus-settings button.mcplus-x { background: none; border: none; color: var(--mc-accent-fg); font-size: 16px; }
 .mcplus-settings button.danger { background: #7a2323; border-color: #a33; white-space: nowrap; flex: none; }
 .mcplus-settings button.danger:hover { background: #9b2c2c; }
 .mcplus-check { display: flex; gap: 8px; align-items: flex-start; margin: 5px 0; cursor: pointer; }
 .mcplus-check input { margin-top: 3px; }
 .mcplus-check span { display: flex; flex-direction: column; }
-.mcplus-check small, .mcplus-danger small { color: #93a1ad; }
-.mcplus-inline input { width: 3.5em; margin: 0 4px; background: #111a22; color: #e8e8e8; border: 1px solid #4a5a6a; border-radius: 3px; }
-.mcplus-settings textarea { width: 100%; box-sizing: border-box; background: #111a22; color: #cfd8df; border: 1px solid #4a5a6a;
+.mcplus-check small, .mcplus-danger small { color: var(--mc-muted); }
+.mcplus-inline input { width: 3.5em; margin: 0 4px; background: var(--mc-input); color: var(--mc-input-fg); border: 1px solid var(--mc-border); border-radius: 3px; }
+.mcplus-settings textarea { width: 100%; box-sizing: border-box; background: var(--mc-input); color: var(--mc-input-fg); border: 1px solid var(--mc-border);
   border-radius: 3px; font: 11px/1.4 monospace; resize: vertical; height: 80px !important; min-height: 50px; padding: 4px; }
-.mcplus-danger { margin-top: 14px !important; padding-top: 10px; border-top: 1px solid #3a4856; display: flex; gap: 8px; align-items: center; }
-.mcplus-settings-msg { min-height: 1.4em; margin-top: 8px; color: #3ddc84; }
-.mcplus-settings-msg.bad { color: #ff6b6b; }
+.mcplus-danger { margin-top: 14px !important; padding-top: 10px; border-top: 1px solid var(--mc-rule); display: flex; gap: 8px; align-items: center; }
+.mcplus-settings-msg { min-height: 1.4em; margin-top: 8px; color: var(--mc-good); }
+.mcplus-settings-msg.bad { color: var(--mc-bad); }
 
 /* current instruction in the listing (the site marks it with inline red) */
-#asmbox .insn[style*="red"] { background: rgba(255, 80, 80, 0.16); box-shadow: inset 2px 0 #ff5050; }
+#asmbox .insn[style*="red"] { background: var(--mc-pc-bg); box-shadow: inset 2px 0 var(--mc-pc); }
 
 /* frame brackets beside the memory dump */
 :has(> #memorybox) { position: relative; }
@@ -1165,14 +1679,14 @@ html:not(.mcplus-nostack) #memorybox .watchbox, html:not(.mcplus-nostack) #memor
 #asmbox { position: relative; padding-left: calc(3px + var(--mcplus-gutter, 0px)) !important; }
 #asmbox > svg[${OURS}] { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
 #asmbox > svg[${OURS}] path { fill: none; stroke-width: 1.2; }
-#asmbox > svg[${OURS}] .br { stroke: rgba(160, 180, 200, 0.55); }
-#asmbox > svg[${OURS}] .br.back { stroke: rgba(199, 146, 234, 0.65); }
-#asmbox > svg[${OURS}] .br.taken { stroke: #3ddc84; stroke-width: 2; }
-#asmbox > svg[${OURS}] .br.nottaken { stroke: #ff6b6b; stroke-width: 1.6; stroke-dasharray: 3 2; }
-#asmbox > svg[${OURS}] .head { stroke: none; fill: rgba(160, 180, 200, 0.7); }
-#asmbox > svg[${OURS}] .head.back { fill: rgba(199, 146, 234, 0.8); }
-#asmbox > svg[${OURS}] .head.taken { fill: #3ddc84; }
-#asmbox > svg[${OURS}] .head.nottaken { fill: #ff6b6b; }
+#asmbox > svg[${OURS}] .br { stroke: var(--mc-br-fwd); }
+#asmbox > svg[${OURS}] .br.back { stroke: var(--mc-br-back); }
+#asmbox > svg[${OURS}] .br.taken { stroke: var(--mc-good); stroke-width: 2; }
+#asmbox > svg[${OURS}] .br.nottaken { stroke: var(--mc-bad); stroke-width: 1.6; stroke-dasharray: 3 2; }
+#asmbox > svg[${OURS}] .head { stroke: none; fill: var(--mc-br-fwd-head); }
+#asmbox > svg[${OURS}] .head.back { fill: var(--mc-br-back-head); }
+#asmbox > svg[${OURS}] .head.taken { fill: var(--mc-good); }
+#asmbox > svg[${OURS}] .head.nottaken { fill: var(--mc-bad); }
 
 /* history panel */
 .mcplus-box { clear: both; margin-bottom: 20px; }
@@ -1180,36 +1694,36 @@ html:not(.mcplus-nostack) #memorybox .watchbox, html:not(.mcplus-nostack) #memor
 .mcplus-box h2 { display: flex; justify-content: space-between; align-items: baseline; }
 .mcplus-box h2 small { font-size: 11px; font-weight: normal; opacity: 0.8; margin-right: 6px; }
 .mcplus-controls { display: flex; align-items: center; gap: 4px; padding: 6px 8px 2px; }
-.mcplus-controls button { background: #34495a; color: #eee; border: 1px solid #4c6476; border-radius: 3px;
+.mcplus-controls button { background: var(--mc-btn); color: var(--mc-fg); border: 1px solid var(--mc-border); border-radius: 3px;
   font: 12px monospace; padding: 1px 7px; cursor: pointer; }
 .mcplus-controls button:disabled { opacity: 0.4; cursor: default; }
 .mcplus-controls input[type=range] { flex: 1; min-width: 60px; accent-color: rgb(236, 147, 0); }
-.mcplus-pos { color: #ccc; white-space: nowrap; min-width: 9ch; text-align: right; }
-.mcplus-status { padding: 0 8px; color: #9aa7b3; min-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mcplus-status.warn { color: #ffcb6b; }
-.mcplus-list { height: 160px; overflow: auto; margin: 2px 8px 8px; border-top: 1px solid #3a4c5a; resize: vertical; }
-.mcplus-row { display: flex; gap: 8px; white-space: pre; cursor: pointer; color: #ddd; padding: 0 3px; }
-.mcplus-row:hover { background: rgba(255, 255, 255, 0.06); }
-.mcplus-row.cur { background: rgba(236, 147, 0, 0.28); color: #fff; }
+.mcplus-pos { color: var(--mc-row); white-space: nowrap; min-width: 9ch; text-align: right; }
+.mcplus-status { padding: 0 8px; color: var(--mc-status); min-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcplus-status.warn { color: var(--mc-warn); }
+.mcplus-list { height: 160px; overflow: auto; margin: 2px 8px 8px; border-top: 1px solid var(--mc-rule); resize: vertical; }
+.mcplus-row { display: flex; gap: 8px; white-space: pre; cursor: pointer; color: var(--mc-row); padding: 0 3px; }
+.mcplus-row:hover { background: var(--mc-hover); }
+.mcplus-row.cur { background: var(--mc-cur-row); color: var(--mc-row-cur); }
 .mcplus-row.future { opacity: 0.45; }
-.mcplus-row .seq { color: #7f8c99; min-width: 5ch; text-align: right; }
+.mcplus-row .seq { color: var(--mc-dim); min-width: 5ch; text-align: right; }
 .mcplus-row .what { min-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
-.mcplus-row .chg { color: #ffcb6b; overflow: hidden; text-overflow: ellipsis; }
+.mcplus-row .chg { color: var(--mc-warn); overflow: hidden; text-overflow: ellipsis; }
 /* call stack */
 .mcplus-frames { overflow: auto; padding: 4px 8px; min-height: 40px; }
-.mcplus-frame { display: flex; gap: 10px; white-space: pre; cursor: pointer; color: #ddd; padding: 0 3px; }
-.mcplus-frame:hover { background: rgba(255, 255, 255, 0.06); }
-.mcplus-frame .d { color: #7f8c99; min-width: 3ch; text-align: right; }
-.mcplus-frame .fn { color: #d4b46a; min-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
-.mcplus-frame .at { color: #82aaff; }
-.mcplus-frame .rng { color: #9aa7b3; }
-.mcplus-frame.bad .fn { color: #ff6b6b; }
-.mcplus-frame-ret { color: #7f8c99; padding-left: calc(3ch + 13px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mcplus-frame-ret.bad { color: #ff6b6b; font-weight: bold; }
-.mcplus-frame-regs { padding: 2px 8px 6px; color: #82aaff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid #3a4c5a; min-height: 18px; }
+.mcplus-frame { display: flex; gap: 10px; white-space: pre; cursor: pointer; color: var(--mc-row); padding: 0 3px; }
+.mcplus-frame:hover { background: var(--mc-hover); }
+.mcplus-frame .d { color: var(--mc-dim); min-width: 3ch; text-align: right; }
+.mcplus-frame .fn { color: var(--mc-syn-label); min-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
+.mcplus-frame .at { color: var(--mc-syn-reg); }
+.mcplus-frame .rng { color: var(--mc-status); }
+.mcplus-frame.bad .fn { color: var(--mc-bad); }
+.mcplus-frame-ret { color: var(--mc-dim); padding-left: calc(3ch + 13px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcplus-frame-ret.bad { color: var(--mc-bad); font-weight: bold; }
+.mcplus-frame-regs { padding: 2px 8px 6px; color: var(--mc-syn-reg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid var(--mc-rule); min-height: 18px; }
 .mcplus-layout-toggle { background: rgba(0,0,0,.2); color: #26343e; border: 1px solid rgba(0,0,0,.35); border-radius: 3px;
   font: bold 11px monospace; padding: 0 6px; cursor: pointer; margin-left: 8px; }
-.mcplus-row .bad { color: #ff6b6b; font-weight: bold; }
+.mcplus-row .bad { color: var(--mc-bad); font-weight: bold; }
 /* colour keys on box headers */
 h2:has(> .mcplus-key) { display: flex; align-items: center; gap: 6px; }
 h2 > .mcplus-key { margin-left: auto; }
@@ -1220,13 +1734,13 @@ h2 > span:has(> .mcplus-key) { display: inline-flex; align-items: center; }
 .mcplus-key-btn { margin: 0 4px 0 6px; width: 17px; height: 17px; padding: 0; border-radius: 50%; cursor: help;
   border: 1px solid rgba(0,0,0,.4); background: rgba(0,0,0,.18); color: inherit; font: bold 11px/15px sans-serif; text-align: center; }
 .mcplus-key-btn:hover, .mcplus-key-btn[aria-expanded="true"] { background: rgba(0,0,0,.4); color: #fff; }
-.mcplus-pop { position: fixed; z-index: 10002; max-width: 380px; padding: 10px 12px; background: #1d2630; color: #dde3e8;
-  border: 1px solid #4a5a6a; border-radius: 5px; box-shadow: 0 6px 24px rgba(0,0,0,.55); font: 12px/1.4 sans-serif; }
-.mcplus-pop-title { display: block; margin-bottom: 6px; color: #5fd7c8; text-transform: uppercase; font-size: 11px; letter-spacing: .06em; }
+.mcplus-pop { position: fixed; z-index: 10002; max-width: 380px; padding: 10px 12px; background: var(--mc-panel); color: var(--mc-panel-fg);
+  border: 1px solid var(--mc-border); border-radius: 5px; box-shadow: 0 6px 24px var(--mc-shadow); font: 12px/1.4 sans-serif; }
+.mcplus-pop-title { display: block; margin-bottom: 6px; color: var(--mc-heading); text-transform: uppercase; font-size: 11px; letter-spacing: .06em; }
 .mcplus-pop-grid { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; }
 .mcplus-pop-grid > :nth-child(odd) { justify-self: start; }
-.mcplus-pop p { margin: 8px 0 0; color: #93a1ad; font: inherit; }
-.mcplus-pop .mcplus-sw { display: inline-block; width: 14px; height: 12px; border: 1px solid rgba(255,255,255,.25); }
+.mcplus-pop p { margin: 8px 0 0; color: var(--mc-muted); font: inherit; }
+.mcplus-pop .mcplus-sw { display: inline-block; width: 14px; height: 12px; border: 1px solid var(--mc-sw-border); }
 .mcplus-sample { font: 12px/16px monospace; padding: 0 2px; border-radius: 2px; white-space: pre; }
 .mcplus-line svg { display: block; }
 .mcplus-legend { display: inline-block; width: 9px; height: 9px; margin: 0 3px 0 8px; vertical-align: middle; border: 1px solid rgba(0,0,0,.5); }
@@ -1328,7 +1842,7 @@ h2 > span:has(> .mcplus-key) { display: inline-flex; align-items: center; }
       css += `${sel(recentRegs)} { background: var(--mcplus-recent); border-radius: 2px; }
 `;
     if (lastRegs.size)
-      css += `${sel(lastRegs)} { background: var(--mcplus-last); border-radius: 2px; color: #fff; }
+      css += `${sel(lastRegs)} { background: var(--mcplus-last); border-radius: 2px; color: var(--mcplus-last-fg); }
 `;
     regStyle(css);
     const prev = h.cursor > 0 ? h.entries[h.cursor - 1] : undefined;
@@ -1596,7 +2110,8 @@ ${note}` : "");
     const consecutive = s.every((x, i) => i === 0 || x === s[i - 1] + 1);
     return "#" + (s.length > 2 && consecutive ? `${s[0]}–${s[s.length - 1]}` : s.join(","));
   }
-  var FRAME_COLORS = ["#2fd3bb", "#d3a6f0"];
+  var FRAME_COLORS = [v("frame-a"), v("frame-b")];
+  var BAD = v("bad");
   var scrollHooked = new WeakSet;
   function drawFrameBrackets(views) {
     const box = document.getElementById("memorybox");
@@ -1653,7 +2168,7 @@ ${note}` : "");
         continue;
       const top = Math.min(...hit.map((r) => r.top)) + 2;
       const bottom = Math.max(...hit.map((r) => r.bottom)) - 2;
-      const color = v.clobbered !== undefined ? "#ff6b6b" : FRAME_COLORS[v.depth % 2];
+      const color = v.clobbered !== undefined ? BAD : FRAME_COLORS[v.depth % 2];
       const lane = v.depth % 3;
       const title = `#${v.depth} ${v.exact ? "" : "~"}${v.fn}  ${hex42(v.lo)}–${hex42(v.hi - 1)}${v.clobbered !== undefined ? "  ⚠ return address overwritten" : ""}`;
       parts.push(h("div", { class: "mcplus-bracket", title, style: `left:${3 + lane * 4}px;top:${top}px;height:${Math.max(4, bottom - top)}px;border-color:${color}` }));
@@ -1661,7 +2176,7 @@ ${note}` : "");
       l.depths.push(v.depth);
       l.titles.push(title);
       if (v.clobbered !== undefined)
-        l.color = "#ff6b6b";
+        l.color = BAD;
     }
     for (const [top, l] of labels) {
       parts.push(h("div", { class: "mcplus-bracket-label", title: l.titles.join(`
@@ -2139,6 +2654,12 @@ ${reply}`);
         });
         return h("label", { class: "mcplus-check" }, r, h("span", {}, h("b", {}, label)));
       };
+      const themes = THEMES.map((t) => {
+        const r = h("input", { type: "radio", name: "mcplus-theme" });
+        r.checked = v.theme === t;
+        r.addEventListener("change", () => set({ theme: t }));
+        return h("label", { class: "mcplus-check" }, r, h("span", {}, h("b", {}, THEME_LABELS[t])));
+      });
       const notes = d.notesHere();
       const here = Object.keys(notes.data.comments).length;
       const all = commentStats();
@@ -2215,9 +2736,9 @@ The site's own level progress is not touched.`))
       return h("div", { class: "mcplus-settings", role: "dialog", "aria-modal": "true", "aria-label": "Microcorruption+ settings" }, h("header", {}, h("h2", {}, "Microcorruption+ ", h("small", {}, `v${d.version}`)), button("✕", () => this.close(), "mcplus-x")), h("div", { class: "mcplus-settings-body" }, section("Features", ...features, h("label", { class: "mcplus-inline" }, "Also highlight changes from the ", recent, " steps before the last one"), h("p", { class: "mcplus-actions" }, button("Reset settings to defaults", () => {
         d.settings.reset();
         d.refresh();
-        this.say(`Settings reset (highlight ${DEFAULTS.recentSteps} steps before, everything on).`);
+        this.say(`Settings reset (highlight ${DEFAULTS.recentSteps} steps before, everything on, dark theme).`);
         this.rerender();
-      }))), section("Layout", radio(true, "Three columns (fits the window)"), radio(false, "Classic (the site's own layout)")), section("Data", h("p", {}, `Comments on ${level}: ${here}`, " ", button("Clear", clearLevel)), h("p", {}, `Comments on all levels: ${all.comments} on ${all.levels} level(s)`, " ", button("Clear", clearAllComments)), h("p", {}, `Recorded history: ${steps} step(s)`, " ", button("Clear", clearHistory)), h("p", { class: "mcplus-actions" }, button("Export backup", doExport), button("Import backup", doImport)), backup, h("p", { class: "mcplus-danger" }, button("Clear all Microcorruption+ data", clearEverything, "danger"), h("small", {}, "Comments, settings, layout and history. The site's own progress is kept."))), this.msg));
+      }))), section("Theme", ...themes), section("Layout", radio(true, "Three columns (fits the window)"), radio(false, "Classic (the site's own layout)")), section("Data", h("p", {}, `Comments on ${level}: ${here}`, " ", button("Clear", clearLevel)), h("p", {}, `Comments on all levels: ${all.comments} on ${all.levels} level(s)`, " ", button("Clear", clearAllComments)), h("p", {}, `Recorded history: ${steps} step(s)`, " ", button("Clear", clearHistory)), h("p", { class: "mcplus-actions" }, button("Export backup", doExport), button("Import backup", doImport)), backup, h("p", { class: "mcplus-danger" }, button("Clear all Microcorruption+ data", clearEverything, "danger"), h("small", {}, "Comments, settings, layout and history. The site's own progress is kept."))), this.msg));
     }
   }
 
@@ -2226,15 +2747,15 @@ The site's own level progress is not touched.`))
   var text = (t, style) => ({ kind: "text", text: t, style });
   var line = (color, dash = false, width = 1.6) => ({ kind: "line", color, dash, width });
   var changeItems = (s) => [
-    { sw: box(CHANGE.last), label: "Changed by the last step" },
+    { sw: box("var(--mcplus-last)"), label: "Changed by the last step" },
     {
-      sw: box(CHANGE.recent),
+      sw: box("var(--mcplus-recent)"),
       label: s.recentSteps ? `Changed in the ${s.recentSteps} step${s.recentSteps > 1 ? "s" : ""} before that` : "(earlier steps not highlighted: see Settings)"
     }
   ];
   var changeInline = [
-    { sw: box(SWATCH.last), label: "last step" },
-    { sw: box(SWATCH.recent), label: "before" }
+    { sw: box(v("sw-last")), label: "last step" },
+    { sw: box(v("sw-recent")), label: "before" }
   ];
   function legendFor(which, s) {
     switch (which) {
@@ -2255,11 +2776,11 @@ The site's own level progress is not touched.`))
         if (s.changes)
           items.push(...changeItems(s));
         if (s.callStack) {
-          items.push({ sw: box("rgba(0, 185, 160, 0.45)"), label: "A stack frame's bytes" }, { sw: box("rgba(199, 146, 234, 0.5)"), label: "The next frame's bytes (frames alternate tints)" }, { sw: text("[ #1", "color:#d3a6f0;font-weight:bold"), label: "Frame extent, numbered like the Call Stack (hover for its name)" }, { sw: text("5c45", "color:#3ddc84;text-decoration:underline 1px #3ddc84"), label: "Saved return address of a frame" }, { sw: text("4141", "background:rgba(255,50,50,.75);color:#fff"), label: "Return address overwritten (overflow!)" });
+          items.push({ sw: box(v("frame-a-bg")), label: "A stack frame's bytes" }, { sw: box(v("frame-b-bg")), label: "The next frame's bytes (frames alternate tints)" }, { sw: text("[ #1", `color:${v("frame-b")};font-weight:bold`), label: "Frame extent, numbered like the Call Stack (hover for its name)" }, { sw: text("5c45", `color:${v("good")};text-decoration:underline 1px ${v("good")}`), label: "Saved return address of a frame" }, { sw: text("4141", `background:${v("bad")};color:#fff`), label: "Return address overwritten (overflow!)" });
         }
         if (!items.length)
           return null;
-        items.push({ sw: text("sp", "border:1px dashed red;color:#ddd;padding:0 3px"), label: "Where a tracked register points (the site's track command)" });
+        items.push({ sw: text("sp", `border:1px dashed red;color:${v("row")};padding:0 3px`), label: "Where a tracked register points (the site's track command)" });
         return {
           inline: s.changes ? changeInline : [],
           items,
@@ -2271,16 +2792,16 @@ The site's own level progress is not touched.`))
       }
       case "disassembly": {
         const items = [
-          { sw: text("4400: mov", "color:#ff5050;font-weight:bold;background:rgba(255,80,80,.16);box-shadow:inset 2px 0 #ff5050;padding-left:3px"), label: "Current instruction (pc)" },
+          { sw: text("4400: mov", `color:${v("pc")};font-weight:bold;background:${v("pc-bg")};box-shadow:inset 2px 0 ${v("pc")};padding-left:3px`), label: "Current instruction (pc)" },
           { sw: text("4558: call", "background:#00a;color:#fff;font-weight:bold"), label: "Breakpoint (click a row, or: break 4558)" }
         ];
         if (s.arrows) {
-          items.push({ sw: line("rgba(160,180,200,.8)"), label: "Jump forward" }, { sw: line("rgba(199,146,234,.9)"), label: "Jump backward (a loop)" }, { sw: line("#3ddc84", false, 2.2), label: "Jump at pc: will be taken (flags in sr)" }, { sw: line("#ff6b6b", true), label: "Jump at pc: won't be taken" });
+          items.push({ sw: line(v("br-fwd-head")), label: "Jump forward" }, { sw: line(v("br-back-head")), label: "Jump backward (a loop)" }, { sw: line(v("good"), false, 2.2), label: "Jump at pc: will be taken (flags in sr)" }, { sw: line(v("bad"), true), label: "Jump at pc: won't be taken" });
         }
         if (s.comments)
-          items.push({ sw: text("; note", "color:#8fbf7f;font-style:italic"), label: "Your comment (Alt+; or right-click to add)" });
+          items.push({ sw: text("; note", `color:${v("note")};font-style:italic`), label: "Your comment (Alt+; or right-click to add)" });
         if (s.syntax) {
-          const syn = [
+          const syn2 = [
             ["4400:", "addr", "Address"],
             ["3140 0044", "bytes", "Instruction bytes"],
             ["<main>", "label", "Function label"],
@@ -2295,15 +2816,15 @@ The site's own level progress is not touched.`))
             ['">> "', "str", "String at that address"],
             ["[overwritten]", "comment", "Code changed since it was loaded"]
           ];
-          for (const [t, k, label] of syn)
-            items.push({ sw: text(t, `color:${SYNTAX[k]}`), label });
+          for (const [t, k, label] of syn2)
+            items.push({ sw: text(t, `color:${syn(k)}`), label });
         }
         return { inline: [], items, notes: s.arrows ? ["Arrows are drawn in the gutter left of the addresses."] : [] };
       }
       case "current": {
         const items = [];
         if (s.comments)
-          items.push({ sw: text("; note", "color:#8fbf7f;font-style:italic"), label: "Your comment on this instruction" });
+          items.push({ sw: text("; note", `color:${v("note")};font-style:italic`), label: "Your comment on this instruction" });
         if (!items.length && !s.syntax)
           return null;
         return { inline: [], items, notes: s.syntax ? ["Syntax colours are the same as in the Disassembly key."] : [] };
@@ -2314,11 +2835,11 @@ The site's own level progress is not touched.`))
         return {
           inline: [],
           items: [
-            { sw: text("main", "color:#d4b46a"), label: "Frame seen being called (exact)" },
-            { sw: text("~getsn", "color:#d4b46a"), label: "Found by scanning the stack after a continue or step over (best guess)" },
-            { sw: text("returns to …", "color:#7f8c99"), label: "Where the frame returns, and where that address is saved" },
-            { sw: text("⚠ overwritten", "color:#ff6b6b;font-weight:bold"), label: "Its saved return address was overwritten" },
-            { sw: text("sp→#0+4", "color:#82aaff"), label: "Register points into frame #0, 4 bytes in" }
+            { sw: text("main", `color:${syn("label")}`), label: "Frame seen being called (exact)" },
+            { sw: text("~getsn", `color:${syn("label")}`), label: "Found by scanning the stack after a continue or step over (best guess)" },
+            { sw: text("returns to …", `color:${v("dim")}`), label: "Where the frame returns, and where that address is saved" },
+            { sw: text("⚠ overwritten", `color:${v("bad")};font-weight:bold`), label: "Its saved return address was overwritten" },
+            { sw: text("sp→#0+4", `color:${syn("reg")}`), label: "Register points into frame #0, 4 bytes in" }
           ],
           notes: ["Innermost frame first. Click a frame to show its code and its stack bytes."]
         };
@@ -2327,10 +2848,10 @@ The site's own level progress is not touched.`))
         return {
           inline: [],
           items: [
-            { sw: text("#3 4404 mov", "background:rgba(236,147,0,.28);color:#fff"), label: "Where the CPU is now" },
-            { sw: text("#4 4408 and", "opacity:.45;color:#ddd"), label: "Later steps (dropped if you step from here)" },
-            { sw: text("r15=0001", "color:#ffcb6b"), label: "What the step changed" },
-            { sw: text("⚠ ret to 4141", "color:#ff6b6b;font-weight:bold"), label: "A ret didn't go back to its caller" }
+            { sw: text("#3 4404 mov", `background:${v("cur-row")};color:${v("row-cur")}`), label: "Where the CPU is now" },
+            { sw: text("#4 4408 and", `opacity:.45;color:${v("row")}`), label: "Later steps (dropped if you step from here)" },
+            { sw: text("r15=0001", `color:${v("warn")}`), label: "What the step changed" },
+            { sw: text("⚠ ret to 4141", `color:${v("bad")};font-weight:bold`), label: "A ret didn't go back to its caller" }
           ],
           notes: ["Click a row, drag the slider, or use Alt+[ / Alt+] to move the CPU there."]
         };
@@ -2643,7 +3164,7 @@ The site's own level progress is not touched.`))
   }
 
   // src/main.ts
-  var VERSION = "0.5.3";
+  var VERSION = "0.6.0";
   var session = null;
   var guard = null;
   var hooks = installHooks(window, [...API_NAMES], {
@@ -2680,6 +3201,8 @@ The site's own level progress is not touched.`))
     }
   };
   var settings = new SettingsStore(storage());
+  applyTheme(settings.value.theme);
+  settings.subscribe(() => applyTheme(settings.value.theme));
   var notesByKey = new Map;
   var onNotesChange = () => {};
   function notesHere() {
@@ -2696,8 +3219,7 @@ The site's own level progress is not touched.`))
   window.mcplus.settings = settings;
   window.mcplus.version = VERSION;
   function start() {
-    injectStyles(`:root { --mcplus-last: ${CHANGE.last}; --mcplus-recent: ${CHANGE.recent}; }
-${LAYOUT_CSS}`);
+    injectStyles(LAYOUT_CSS);
     installLayout();
     let refresh = () => {};
     const dialog = new SettingsDialog({
@@ -2709,12 +3231,13 @@ ${LAYOUT_CSS}`);
       refresh: () => refresh()
     });
     window.mcplus.openSettings = () => dialog.open();
-    const gear = h("button", { type: "button", class: "mcplus-gear", title: "Microcorruption+ settings (console: settings)", "aria-label": "Settings" }, "⚙");
-    gear.addEventListener("click", (ev) => {
+    const navItem = h("li", { class: "mcplus-nav", [OURS]: "" }, h("a", { href: "#", class: "mcplus-nav-settings", title: "Microcorruption+ settings (console: settings)" }, "⚙ Settings"));
+    navItem.addEventListener("click", (ev) => {
+      ev.preventDefault();
       ev.stopPropagation();
       dialog.open();
     });
-    const panel = new HistoryPanel(s, [gear]);
+    const panel = new HistoryPanel(s);
     const stack = new CallStackBox(s);
     const listing = new ListingReader;
     installShortcuts(panel, s);
@@ -2722,6 +3245,9 @@ ${LAYOUT_CSS}`);
     guard?.install();
     installNotesUi({ notes: notesHere, pc: () => s.history.current?.regs[0], print: (t) => bridge.print(t) || console.log(t) });
     refresh = onPageChange(() => {
+      const nav = document.querySelector("#nav > ul");
+      if (nav && navItem.parentElement !== nav)
+        nav.append(navItem);
       if (!document.getElementById("asmbox"))
         return;
       const cfg = settings.value;

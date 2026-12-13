@@ -5,7 +5,7 @@
  */
 import type { Settings } from "../settings";
 import { OURS, h } from "./dom";
-import { CHANGE, SWATCH, SYNTAX } from "./styles";
+import { syn as synColor, v } from "./theme";
 
 /** How an item is drawn: a colour square, sample text, or an arrow line. */
 export type Swatch =
@@ -31,15 +31,15 @@ const text = (t: string, style: string): Swatch => ({ kind: "text", text: t, sty
 const line = (color: string, dash = false, width = 1.6): Swatch => ({ kind: "line", color, dash, width });
 
 const changeItems = (s: Settings): Item[] => [
-  { sw: box(CHANGE.last), label: "Changed by the last step" },
+  { sw: box("var(--mcplus-last)"), label: "Changed by the last step" },
   {
-    sw: box(CHANGE.recent),
+    sw: box("var(--mcplus-recent)"),
     label: s.recentSteps ? `Changed in the ${s.recentSteps} step${s.recentSteps > 1 ? "s" : ""} before that` : "(earlier steps not highlighted: see Settings)",
   },
 ];
 const changeInline: Item[] = [
-  { sw: box(SWATCH.last), label: "last step" },
-  { sw: box(SWATCH.recent), label: "before" },
+  { sw: box(v("sw-last")), label: "last step" },
+  { sw: box(v("sw-recent")), label: "before" },
 ];
 
 /** The key for each box, or null if nothing in it is coloured by us. */
@@ -61,15 +61,15 @@ export function legendFor(which: string, s: Settings): Legend | null {
       if (s.changes) items.push(...changeItems(s));
       if (s.callStack) {
         items.push(
-          { sw: box("rgba(0, 185, 160, 0.45)"), label: "A stack frame's bytes" },
-          { sw: box("rgba(199, 146, 234, 0.5)"), label: "The next frame's bytes (frames alternate tints)" },
-          { sw: text("[ #1", "color:#d3a6f0;font-weight:bold"), label: "Frame extent, numbered like the Call Stack (hover for its name)" },
-          { sw: text("5c45", "color:#3ddc84;text-decoration:underline 1px #3ddc84"), label: "Saved return address of a frame" },
-          { sw: text("4141", "background:rgba(255,50,50,.75);color:#fff"), label: "Return address overwritten (overflow!)" },
+          { sw: box(v("frame-a-bg")), label: "A stack frame's bytes" },
+          { sw: box(v("frame-b-bg")), label: "The next frame's bytes (frames alternate tints)" },
+          { sw: text("[ #1", `color:${v("frame-b")};font-weight:bold`), label: "Frame extent, numbered like the Call Stack (hover for its name)" },
+          { sw: text("5c45", `color:${v("good")};text-decoration:underline 1px ${v("good")}`), label: "Saved return address of a frame" },
+          { sw: text("4141", `background:${v("bad")};color:#fff`), label: "Return address overwritten (overflow!)" },
         );
       }
       if (!items.length) return null;
-      items.push({ sw: text("sp", "border:1px dashed red;color:#ddd;padding:0 3px"), label: "Where a tracked register points (the site's track command)" });
+      items.push({ sw: text("sp", `border:1px dashed red;color:${v("row")};padding:0 3px`), label: "Where a tracked register points (the site's track command)" });
       return {
         inline: s.changes ? changeInline : [],
         items,
@@ -81,18 +81,18 @@ export function legendFor(which: string, s: Settings): Legend | null {
     }
     case "disassembly": {
       const items: Item[] = [
-        { sw: text("4400: mov", "color:#ff5050;font-weight:bold;background:rgba(255,80,80,.16);box-shadow:inset 2px 0 #ff5050;padding-left:3px"), label: "Current instruction (pc)" },
+        { sw: text("4400: mov", `color:${v("pc")};font-weight:bold;background:${v("pc-bg")};box-shadow:inset 2px 0 ${v("pc")};padding-left:3px`), label: "Current instruction (pc)" },
         { sw: text("4558: call", "background:#00a;color:#fff;font-weight:bold"), label: "Breakpoint (click a row, or: break 4558)" },
       ];
       if (s.arrows) {
         items.push(
-          { sw: line("rgba(160,180,200,.8)"), label: "Jump forward" },
-          { sw: line("rgba(199,146,234,.9)"), label: "Jump backward (a loop)" },
-          { sw: line("#3ddc84", false, 2.2), label: "Jump at pc: will be taken (flags in sr)" },
-          { sw: line("#ff6b6b", true), label: "Jump at pc: won't be taken" },
+          { sw: line(v("br-fwd-head")), label: "Jump forward" },
+          { sw: line(v("br-back-head")), label: "Jump backward (a loop)" },
+          { sw: line(v("good"), false, 2.2), label: "Jump at pc: will be taken (flags in sr)" },
+          { sw: line(v("bad"), true), label: "Jump at pc: won't be taken" },
         );
       }
-      if (s.comments) items.push({ sw: text("; note", "color:#8fbf7f;font-style:italic"), label: "Your comment (Alt+; or right-click to add)" });
+      if (s.comments) items.push({ sw: text("; note", `color:${v("note")};font-style:italic`), label: "Your comment (Alt+; or right-click to add)" });
       if (s.syntax) {
         const syn: [string, string, string][] = [
           ["4400:", "addr", "Address"],
@@ -109,13 +109,13 @@ export function legendFor(which: string, s: Settings): Legend | null {
           ['">> "', "str", "String at that address"],
           ["[overwritten]", "comment", "Code changed since it was loaded"],
         ];
-        for (const [t, k, label] of syn) items.push({ sw: text(t, `color:${SYNTAX[k]}`), label });
+        for (const [t, k, label] of syn) items.push({ sw: text(t, `color:${synColor(k as Parameters<typeof synColor>[0])}`), label });
       }
       return { inline: [], items, notes: s.arrows ? ["Arrows are drawn in the gutter left of the addresses."] : [] };
     }
     case "current": {
       const items: Item[] = [];
-      if (s.comments) items.push({ sw: text("; note", "color:#8fbf7f;font-style:italic"), label: "Your comment on this instruction" });
+      if (s.comments) items.push({ sw: text("; note", `color:${v("note")};font-style:italic`), label: "Your comment on this instruction" });
       if (!items.length && !s.syntax) return null;
       return { inline: [], items, notes: s.syntax ? ["Syntax colours are the same as in the Disassembly key."] : [] };
     }
@@ -124,11 +124,11 @@ export function legendFor(which: string, s: Settings): Legend | null {
       return {
         inline: [],
         items: [
-          { sw: text("main", "color:#d4b46a"), label: "Frame seen being called (exact)" },
-          { sw: text("~getsn", "color:#d4b46a"), label: "Found by scanning the stack after a continue or step over (best guess)" },
-          { sw: text("returns to …", "color:#7f8c99"), label: "Where the frame returns, and where that address is saved" },
-          { sw: text("⚠ overwritten", "color:#ff6b6b;font-weight:bold"), label: "Its saved return address was overwritten" },
-          { sw: text("sp→#0+4", "color:#82aaff"), label: "Register points into frame #0, 4 bytes in" },
+          { sw: text("main", `color:${synColor("label")}`), label: "Frame seen being called (exact)" },
+          { sw: text("~getsn", `color:${synColor("label")}`), label: "Found by scanning the stack after a continue or step over (best guess)" },
+          { sw: text("returns to …", `color:${v("dim")}`), label: "Where the frame returns, and where that address is saved" },
+          { sw: text("⚠ overwritten", `color:${v("bad")};font-weight:bold`), label: "Its saved return address was overwritten" },
+          { sw: text("sp→#0+4", `color:${synColor("reg")}`), label: "Register points into frame #0, 4 bytes in" },
         ],
         notes: ["Innermost frame first. Click a frame to show its code and its stack bytes."],
       };
@@ -137,10 +137,10 @@ export function legendFor(which: string, s: Settings): Legend | null {
       return {
         inline: [],
         items: [
-          { sw: text("#3 4404 mov", "background:rgba(236,147,0,.28);color:#fff"), label: "Where the CPU is now" },
-          { sw: text("#4 4408 and", "opacity:.45;color:#ddd"), label: "Later steps (dropped if you step from here)" },
-          { sw: text("r15=0001", "color:#ffcb6b"), label: "What the step changed" },
-          { sw: text("⚠ ret to 4141", "color:#ff6b6b;font-weight:bold"), label: "A ret didn't go back to its caller" },
+          { sw: text("#3 4404 mov", `background:${v("cur-row")};color:${v("row-cur")}`), label: "Where the CPU is now" },
+          { sw: text("#4 4408 and", `opacity:.45;color:${v("row")}`), label: "Later steps (dropped if you step from here)" },
+          { sw: text("r15=0001", `color:${v("warn")}`), label: "What the step changed" },
+          { sw: text("⚠ ret to 4141", `color:${v("bad")};font-weight:bold`), label: "A ret didn't go back to its caller" },
         ],
         notes: ["Click a row, drag the slider, or use Alt+[ / Alt+] to move the CPU there."],
       };

@@ -1,4 +1,5 @@
 /** User settings for Microcorruption+, saved in localStorage. */
+import { isTheme, type ThemeName } from "./ui/theme";
 
 export interface Settings {
   syntax: boolean;
@@ -8,6 +9,7 @@ export interface Settings {
   recentSteps: number;
   callStack: boolean;
   comments: boolean;
+  theme: ThemeName;
 }
 
 export const DEFAULTS: Settings = {
@@ -17,6 +19,7 @@ export const DEFAULTS: Settings = {
   recentSteps: 3,
   callStack: true,
   comments: true,
+  theme: "dark",
 };
 
 /** Every localStorage key this script writes starts with this. */
@@ -32,6 +35,8 @@ export function sanitize(raw: unknown): Settings {
     const v = o[k];
     if (k === "recentSteps") {
       if (typeof v === "number" && Number.isFinite(v)) out.recentSteps = Math.max(0, Math.min(20, Math.round(v)));
+    } else if (k === "theme") {
+      if (isTheme(v)) out.theme = v;
     } else if (typeof v === "boolean") (out as any)[k] = v;
   }
   return out;

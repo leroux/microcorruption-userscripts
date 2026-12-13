@@ -26,7 +26,7 @@ the second turns itself off and says so in the browser console.
 - **Comments**: per instruction, per level. `Alt+;`, right-click, or console `comment <addr> [text]`, `notes [export|import|clear]`.
 - **Three-column layout** that fits the viewport (toggle in History header).
 - **Colour keys**: `?` on each box header.
-- **Settings** (⚙ or `settings`): feature toggles, layout, backup export/import, clear all `mcplus.*` data (site progress untouched).
+- **Settings** (⚙ Settings in the top bar, or `settings`): feature toggles, colour theme (Dark, Light, Solarized Light, Solarized Dark, Dracula, High contrast), layout, backup export/import, clear all `mcplus.*` data (site progress untouched).
 - **Console API**: `mcplus.log()`, `mcplus.history`, `mcplus.rewind(i)`, `mcplus.settings`.
 
 ## How it works

@@ -2,6 +2,7 @@ import { locate, parseListing, symbolize, viewFrames, type FrameView, type Listi
 import type { Session } from "../session";
 import { OURS, h, textRange } from "./dom";
 import { REG_NAMES, forEachVisibleByte, hex4, setHighlight } from "./features";
+import { v } from "./theme";
 
 /** Reads the disassembly listing from the page (cached until it changes). */
 export class ListingReader {
@@ -186,7 +187,8 @@ export function depthLabel(d: number[]): string {
 }
 
 /** Bracket colours by frame depth (even/odd), matching the memory tints. */
-export const FRAME_COLORS = ["#2fd3bb", "#d3a6f0"];
+export const FRAME_COLORS = [v("frame-a"), v("frame-b")];
+const BAD = v("bad");
 const scrollHooked = new WeakSet<Element>();
 
 /**
@@ -249,14 +251,14 @@ export function drawFrameBrackets(views: FrameView[]) {
     if (!hit.length) continue;
     const top = Math.min(...hit.map((r) => r.top)) + 2;
     const bottom = Math.max(...hit.map((r) => r.bottom)) - 2;
-    const color = v.clobbered !== undefined ? "#ff6b6b" : FRAME_COLORS[v.depth % 2];
+    const color = v.clobbered !== undefined ? BAD : FRAME_COLORS[v.depth % 2];
     const lane = v.depth % 3;
     const title = `#${v.depth} ${v.exact ? "" : "~"}${v.fn}  ${hex4(v.lo)}–${hex4(v.hi - 1)}${v.clobbered !== undefined ? "  ⚠ return address overwritten" : ""}`;
     parts.push(h("div", { class: "mcplus-bracket", title, style: `left:${3 + lane * 4}px;top:${top}px;height:${Math.max(4, bottom - top)}px;border-color:${color}` }));
     const l = labels.get(top) ?? labels.set(top, { depths: [], titles: [], color }).get(top)!;
     l.depths.push(v.depth);
     l.titles.push(title);
-    if (v.clobbered !== undefined) l.color = "#ff6b6b";
+    if (v.clobbered !== undefined) l.color = BAD;
   }
   for (const [top, l] of labels) {
     parts.push(h("div", { class: "mcplus-bracket-label", title: l.titles.join("\n"), style: `top:${top - 1}px;color:${l.color}` }, depthLabel(l.depths)));
