@@ -269,7 +269,7 @@ export class SettingsDialog {
           })),
         ),
         section("Theme", ...themes),
-        section("Layout", radio(true, "Three columns (fits the window)"), radio(false, "Classic (the site's own layout)")),
+        section("Layout", radio(true, "Fit the window (3, 2 or 1 columns, by the window's width)"), radio(false, "Classic (the site's own layout)")),
         section(
           "Data",
           h("p", {}, `Comments on ${level}: ${here}`, " ", button("Clear", clearLevel)),

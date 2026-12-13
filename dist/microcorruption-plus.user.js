@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microcorruption+
 // @namespace    https://github.com/leroux/microcorruption-userscripts
-// @version      0.6.1
+// @version      0.7.0
 // @description  Debugger upgrades for microcorruption.com: execution history / time travel, change highlighting, and more.
 // @match        https://microcorruption.com/*
 // @run-at       document-start
@@ -15,10 +15,10 @@
     // Two installed copies (say, one from GitHub and one from the dev server)
     // would hook the emulator twice and fight; the first one to run wins.
     if (window.__mcplusLoaded) {
-      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.6.1" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
+      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.7.0" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
       return;
     }
-    window.__mcplusLoaded = "0.6.1" + ("" ? ", " + "" : "");
+    window.__mcplusLoaded = "0.7.0" + ("" ? ", " + "" : "");
 (() => {
 
   // src/emu.ts
@@ -2387,43 +2387,94 @@ ${note}` : "");
   // src/ui/layout.ts
   var CLASS = "mcplus-3col";
   var KEY2 = "mcplus.layout";
+  var WIDE = 1100;
+  var MEDIUM = 760;
+  var G = `html.${CLASS}:has(#asmbox)`;
+  var BOXES2 = `${G} .wrap .gold-box, ${G} .wrap .teal-box`;
+  var SCROLLERS = ["#asmbox", "#memorybox", "#registers", "#memorywatch", ".mcplus-list", ".mcplus-frames", ".teal-box > code", ".ioresponsesouter"].map((s) => `${G} ${s}`).join(", ");
+  var ASM = `${G} #asmboxwrap`;
+  var REGS = `${G} .wrap .gold-box.smaller`;
+  var CUR = `${G} .wrap .gold-box.smaller2`;
+  var MEM = `${G} .wrap .gold-box:has(#memorybox)`;
+  var STACK2 = `${G} .wrap .mcplus-callstack`;
+  var HIST = `${G} .wrap .mcplus-history`;
+  var CONSOLE = `${G} .wrap .teal-box:has(.textentrywrap)`;
+  var IO = `${G} .wrap .teal-box:has(#ioresponses)`;
+  var NOSTACK = `html.${CLASS}.mcplus-nostack:has(#asmbox) .wrap`;
   var LAYOUT_CSS = `
-@media (min-width: 1100px) and (min-height: 600px) {
-  html.${CLASS}:has(#asmbox) #footer, html.${CLASS}:has(#asmbox) #flashes { display: none; }
-  html.${CLASS}:has(#asmbox) #main_content { padding: 10px 0 0 !important; }
-  html.${CLASS}:has(#asmbox) #main_content > .wrap {
-    display: grid; box-sizing: border-box; width: auto; max-width: none; margin: 0 !important; padding: 0 14px !important;
-    grid-template-columns: minmax(0, 1fr) minmax(570px, 1.15fr) minmax(0, 0.95fr);
-    grid-template-rows: repeat(12, minmax(0, 1fr));
-    gap: 10px 12px;
-    height: calc(100vh - var(--mcplus-top, 70px) - 10px);
-  }
-  html.${CLASS}:has(#asmbox) .column-1, html.${CLASS}:has(#asmbox) .column-2,
-  html.${CLASS}:has(#asmbox) .column-1 > div:not([class]), html.${CLASS}:has(#asmbox) .column-2 > div:not([class]) { display: contents; }
-  html.${CLASS}:has(#asmbox) .wrap .debugger_clear_both { display: none; }
-  html.${CLASS}:has(#asmbox) .wrap .gold-box, html.${CLASS}:has(#asmbox) .wrap .teal-box {
-    margin: 0 !important; float: none !important; width: auto !important; height: auto !important;
-    min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden;
-  }
-  html.${CLASS}:has(#asmbox) .wrap .gold-box > h2, html.${CLASS}:has(#asmbox) .wrap .teal-box > h2 { flex: none; }
-  html.${CLASS}:has(#asmbox) #asmbox, html.${CLASS}:has(#asmbox) #memorybox, html.${CLASS}:has(#asmbox) #registers, html.${CLASS}:has(#asmbox) #memorywatch,
-  html.${CLASS}:has(#asmbox) .mcplus-list, html.${CLASS}:has(#asmbox) .mcplus-frames,
-  html.${CLASS}:has(#asmbox) .teal-box > code, html.${CLASS}:has(#asmbox) .ioresponsesouter {
-    flex: 1 1 auto; min-height: 0; height: auto !important; overflow: auto; resize: none;
-  }
-  html.${CLASS}:has(#asmbox) .replresponsesouter, html.${CLASS}:has(#asmbox) #ioresponses { height: auto !important; }
+/* every width: a grid over the site's boxes */
+${G} #footer, ${G} #flashes { display: none; }
+${G} #main_content { padding: 10px 0 0 !important; }
+${G} #main_content > .wrap {
+  display: grid; box-sizing: border-box; width: auto; max-width: none; margin: 0 !important; padding: 0 14px !important; gap: 10px 12px;
+}
+${G} .column-1, ${G} .column-2, ${G} .column-1 > div:not([class]), ${G} .column-2 > div:not([class]) { display: contents; }
+${G} .wrap .debugger_clear_both { display: none; }
+${BOXES2} {
+  margin: 0 !important; float: none !important; width: auto !important; height: auto !important;
+  min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden;
+}
+${G} .wrap .gold-box > h2, ${G} .wrap .teal-box > h2 { flex: none; }
+${SCROLLERS} { flex: 1 1 auto; min-height: 0; height: auto !important; overflow: auto; resize: none; }
+${G} .replresponsesouter, ${G} #ioresponses { height: auto !important; }
 
-  html.${CLASS}:has(#asmbox) #asmboxwrap { grid-column: 1; grid-row: 1 / 13; }
-  html.${CLASS}:has(#asmbox) .wrap .gold-box.smaller { grid-column: 2; grid-row: 1 / 3; }
-  html.${CLASS}:has(#asmbox) .wrap .gold-box:has(#memorybox) { grid-column: 2; grid-row: 3 / 9; }
-  html.${CLASS}:has(#asmbox) .wrap .mcplus-callstack { grid-column: 2; grid-row: 9 / 13; }
-  html.${CLASS}.mcplus-nostack:has(#asmbox) .wrap .gold-box:has(#memorybox) { grid-row: 3 / 13; }
-  html.${CLASS}:has(#asmbox) .wrap .gold-box.smaller2 { grid-column: 3; grid-row: 1 / 3; }
-  html.${CLASS}:has(#asmbox) .wrap .mcplus-history { grid-column: 3; grid-row: 3 / 7; }
-  html.${CLASS}:has(#asmbox) .wrap .teal-box:has(.textentrywrap) { grid-column: 3; grid-row: 7 / 11; }
-  html.${CLASS}:has(#asmbox) .wrap .teal-box:has(#ioresponses) { grid-column: 3; grid-row: 11 / 13; }
+/* 3 and 2 columns: fill the window's height (at least 600px) */
+@media (min-width: ${MEDIUM}px) {
+  ${G} #main_content > .wrap {
+    grid-template-rows: repeat(12, minmax(0, 1fr));
+    height: max(600px, calc(100vh - var(--mcplus-top, 70px) - 10px));
+  }
+}
+
+@media (min-width: ${WIDE}px) {
+  ${G} #main_content > .wrap { grid-template-columns: minmax(0, 1fr) minmax(570px, 1.15fr) minmax(0, 0.95fr); }
+  ${ASM} { grid-column: 1; grid-row: 1 / 13; }
+  ${REGS} { grid-column: 2; grid-row: 1 / 3; }
+  ${MEM} { grid-column: 2; grid-row: 3 / 9; }
+  ${STACK2} { grid-column: 2; grid-row: 9 / 13; }
+  ${NOSTACK} .gold-box:has(#memorybox) { grid-row: 3 / 13; }
+  ${CUR} { grid-column: 3; grid-row: 1 / 3; }
+  ${HIST} { grid-column: 3; grid-row: 3 / 7; }
+  ${CONSOLE} { grid-column: 3; grid-row: 7 / 11; }
+  ${IO} { grid-column: 3; grid-row: 11 / 13; }
+}
+
+@media (min-width: ${MEDIUM}px) and (max-width: ${WIDE - 0.02}px) {
+  ${G} #main_content > .wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 0.75fr) minmax(0, 0.55fr); }
+  ${ASM} { grid-column: 1; grid-row: 1 / 13; }
+  ${REGS} { grid-column: 2; grid-row: 1 / 3; }
+  ${CUR} { grid-column: 3; grid-row: 1 / 3; }
+  ${MEM} { grid-column: 2 / 4; grid-row: 3 / 7; }
+  ${HIST} { grid-column: 2; grid-row: 7 / 10; }
+  ${STACK2} { grid-column: 3; grid-row: 7 / 10; }
+  ${NOSTACK} .mcplus-history { grid-column: 2 / 4; }
+  ${CONSOLE} { grid-column: 2 / 4; grid-row: 10 / 12; }
+  ${IO} { grid-column: 2 / 4; grid-row: 12 / 13; }
+}
+
+/* 1 column: the site's order, each box a fixed height, the page scrolls
+   (!important: the rule for every width sets height: auto !important) */
+@media (max-width: ${MEDIUM - 0.02}px) {
+  ${G} #main_content > .wrap { grid-template-columns: minmax(0, 1fr); padding: 0 8px 10px !important; }
+  ${ASM} { order: 1; height: 60vh !important; }
+  ${REGS} { order: 2; min-height: 110px !important; }
+  ${CUR} { order: 3; min-height: 110px !important; }
+  ${MEM} { order: 4; height: 50vh !important; }
+  ${HIST} { order: 5; height: 260px !important; }
+  ${STACK2} { order: 6; height: 200px !important; }
+  ${CONSOLE} { order: 7; height: 280px !important; }
+  ${IO} { order: 8; height: 160px !important; }
+}
+
+/* narrower than the 3-column layout: tighten the site's top bar so it fits */
+@media (max-width: ${WIDE - 0.02}px) {
+  ${G} #nav li a { padding: 0 7px; font-size: 11px; }
 }
 `;
+  function columnCount() {
+    const w = window.innerWidth;
+    return w >= WIDE ? 3 : w >= MEDIUM ? 2 : 1;
+  }
   function layoutEnabled() {
     return localStorage.getItem(KEY2) !== "classic";
   }
@@ -2446,14 +2497,15 @@ ${note}` : "");
     b.className = "mcplus-layout-toggle";
     b.setAttribute(OURS, "");
     const label = () => {
-      b.textContent = layoutEnabled() ? "▥ 3 col" : "▤ classic";
-      b.title = layoutEnabled() ? "Switch to the site's original layout" : "Switch to the 3-column layout that fits the window";
+      b.textContent = layoutEnabled() ? `▥ ${columnCount()} col` : "▤ classic";
+      b.title = layoutEnabled() ? "Switch to the site's original layout" : "Switch to the layout that fits the window (3, 2 or 1 columns by width)";
     };
     b.addEventListener("click", (ev) => {
       ev.stopPropagation();
       applyLayout(!layoutEnabled());
     });
     window.addEventListener("mcplus-layout", label);
+    window.addEventListener("resize", label);
     label();
     return b;
   }
@@ -2841,7 +2893,7 @@ The site's own level progress is not touched.`))
         d.refresh();
         this.say(`Settings reset (highlight ${DEFAULTS.recentSteps} steps before, everything on, dark theme).`);
         this.rerender();
-      }))), section("Theme", ...themes), section("Layout", radio(true, "Three columns (fits the window)"), radio(false, "Classic (the site's own layout)")), section("Data", h("p", {}, `Comments on ${level}: ${here}`, " ", button("Clear", clearLevel)), h("p", {}, `Comments on all levels: ${all.comments} on ${all.levels} level(s)`, " ", button("Clear", clearAllComments)), h("p", {}, `Recorded history: ${steps} step(s)`, " ", button("Clear", clearHistory)), h("p", { class: "mcplus-actions" }, button("Export backup", doExport), button("Import backup", doImport)), backup, h("p", { class: "mcplus-danger" }, button("Clear all Microcorruption+ data", clearEverything, "danger"), h("small", {}, "Comments, settings, layout and history. The site's own progress is kept."))), this.msg));
+      }))), section("Theme", ...themes), section("Layout", radio(true, "Fit the window (3, 2 or 1 columns, by the window's width)"), radio(false, "Classic (the site's own layout)")), section("Data", h("p", {}, `Comments on ${level}: ${here}`, " ", button("Clear", clearLevel)), h("p", {}, `Comments on all levels: ${all.comments} on ${all.levels} level(s)`, " ", button("Clear", clearAllComments)), h("p", {}, `Recorded history: ${steps} step(s)`, " ", button("Clear", clearHistory)), h("p", { class: "mcplus-actions" }, button("Export backup", doExport), button("Import backup", doImport)), backup, h("p", { class: "mcplus-danger" }, button("Clear all Microcorruption+ data", clearEverything, "danger"), h("small", {}, "Comments, settings, layout and history. The site's own progress is kept."))), this.msg));
     }
   }
 
@@ -3267,7 +3319,7 @@ The site's own level progress is not touched.`))
   }
 
   // src/main.ts
-  var VERSION = "0.6.1";
+  var VERSION = "0.7.0";
   var session = null;
   var guard = null;
   var hooks = installHooks(window, [...API_NAMES], {

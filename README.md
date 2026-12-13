@@ -24,7 +24,7 @@ the second turns itself off and says so in the browser console.
 - **Stack frames in memory**: tinted frame bytes, numbered brackets in a left gutter (span folded `*` rows), return slots underlined.
 - **Disassembly**: MSP430 syntax highlighting; branch arrows (loops purple, taken/not-taken at pc from `sr` flags). Copying from the disassembly or memory dump gives one line per row (no blank lines in Firefox or rich-text editors).
 - **Comments**: per instruction, per level. `Alt+;`, right-click, or console `comment <addr> [text]`, `notes [export|import|clear]`.
-- **Three-column layout** that fits the viewport (toggle in History header).
+- **Layout that fits the window**: 3 columns when wide, 2 columns from 760 to 1100px (half a 1920px screen), 1 scrolling column below that, so it works in tiled and side-by-side windows (toggle in History header).
 - **Colour keys**: `?` on each box header.
 - **Settings** (⚙ Settings in the top bar, or `settings`): feature toggles, colour theme (Dark, Light, Solarized Light, Solarized Dark, Dracula, High contrast), layout, backup export/import, clear all `mcplus.*` data (site progress untouched).
 - **Console API**: `mcplus.log()`, `mcplus.history`, `mcplus.rewind(i)`, `mcplus.settings`.
