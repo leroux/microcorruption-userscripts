@@ -37,8 +37,8 @@ html.mcplus-nostack .mcplus-callstack { display: none !important; }
   padding: 2px 10px; font: 12px/18px sans-serif; cursor: pointer; margin-right: 6px; }
 .mcplus-settings button:hover, .mcplus-settings button:focus-visible { background: var(--mc-btn-hover); }
 .mcplus-settings button.mcplus-x { background: none; border: none; color: var(--mc-accent-fg); font-size: 16px; }
-.mcplus-settings button.danger { background: #7a2323; border-color: #a33; white-space: nowrap; flex: none; }
-.mcplus-settings button.danger:hover { background: #9b2c2c; }
+.mcplus-settings button.danger { background: var(--mc-danger); color: var(--mc-danger-fg); border-color: var(--mc-danger-border); white-space: nowrap; flex: none; }
+.mcplus-settings button.danger:hover { background: var(--mc-danger-hover); }
 .mcplus-check { display: flex; gap: 8px; align-items: flex-start; margin: 5px 0; cursor: pointer; }
 .mcplus-check input { margin-top: 3px; }
 .mcplus-check span { display: flex; flex-direction: column; }
@@ -49,9 +49,6 @@ html.mcplus-nostack .mcplus-callstack { display: none !important; }
 .mcplus-danger { margin-top: 14px !important; padding-top: 10px; border-top: 1px solid var(--mc-rule); display: flex; gap: 8px; align-items: center; }
 .mcplus-settings-msg { min-height: 1.4em; margin-top: 8px; color: var(--mc-good); }
 .mcplus-settings-msg.bad { color: var(--mc-bad); }
-
-/* current instruction in the listing (the site marks it with inline red) */
-#asmbox .insn[style*="red"] { background: var(--mc-pc-bg); box-shadow: inset 2px 0 var(--mc-pc); }
 
 /* frame brackets beside the memory dump */
 :has(> #memorybox) { position: relative; }
@@ -86,7 +83,7 @@ html:not(.mcplus-nostack) #memorybox .watchbox, html:not(.mcplus-nostack) #memor
 .mcplus-controls button { background: var(--mc-btn); color: var(--mc-fg); border: 1px solid var(--mc-border); border-radius: 3px;
   font: 12px monospace; padding: 1px 7px; cursor: pointer; }
 .mcplus-controls button:disabled { opacity: 0.4; cursor: default; }
-.mcplus-controls input[type=range] { flex: 1; min-width: 60px; accent-color: rgb(236, 147, 0); }
+.mcplus-controls input[type=range] { flex: 1; min-width: 60px; accent-color: var(--mc-slider); }
 .mcplus-pos { color: var(--mc-row); white-space: nowrap; min-width: 9ch; text-align: right; }
 .mcplus-status { padding: 0 8px; color: var(--mc-status); min-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mcplus-status.warn { color: var(--mc-warn); }
@@ -110,7 +107,7 @@ html:not(.mcplus-nostack) #memorybox .watchbox, html:not(.mcplus-nostack) #memor
 .mcplus-frame-ret { color: var(--mc-dim); padding-left: calc(3ch + 13px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mcplus-frame-ret.bad { color: var(--mc-bad); font-weight: bold; }
 .mcplus-frame-regs { padding: 2px 8px 6px; color: var(--mc-syn-reg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid var(--mc-rule); min-height: 18px; }
-.mcplus-layout-toggle { background: rgba(0,0,0,.2); color: #26343e; border: 1px solid rgba(0,0,0,.35); border-radius: 3px;
+.mcplus-layout-toggle { background: rgba(0,0,0,.2); color: var(--mc-box-head-fg); border: 1px solid rgba(0,0,0,.35); border-radius: 3px;
   font: bold 11px monospace; padding: 0 6px; cursor: pointer; margin-left: 8px; }
 .mcplus-row .bad { color: var(--mc-bad); font-weight: bold; }
 /* colour keys on box headers */
@@ -122,7 +119,7 @@ h2 > span:has(> .mcplus-key) { display: inline-flex; align-items: center; }
 .mcplus-key-label { opacity: .85; }
 .mcplus-key-btn { margin: 0 4px 0 6px; width: 17px; height: 17px; padding: 0; border-radius: 50%; cursor: help;
   border: 1px solid rgba(0,0,0,.4); background: rgba(0,0,0,.18); color: inherit; font: bold 11px/15px sans-serif; text-align: center; }
-.mcplus-key-btn:hover, .mcplus-key-btn[aria-expanded="true"] { background: rgba(0,0,0,.4); color: #fff; }
+.mcplus-key-btn:hover, .mcplus-key-btn[aria-expanded="true"] { background: rgba(0,0,0,.4); color: var(--mc-head-btn-hover-fg); }
 .mcplus-pop { position: fixed; z-index: 10002; max-width: 380px; padding: 10px 12px; background: var(--mc-panel); color: var(--mc-panel-fg);
   border: 1px solid var(--mc-border); border-radius: 5px; box-shadow: 0 6px 24px var(--mc-shadow); font: 12px/1.4 sans-serif; }
 .mcplus-pop-title { display: block; margin-bottom: 6px; color: var(--mc-heading); text-transform: uppercase; font-size: 11px; letter-spacing: .06em; }

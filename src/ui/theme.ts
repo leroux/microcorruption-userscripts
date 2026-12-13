@@ -1,11 +1,121 @@
 /**
- * Colour themes. Dark keeps the site's own slate look; the others recolour
- * the whole debugger.
+ * Colour themes, built from one template.
  *
- * Every colour Microcorruption+ draws comes from a CSS variable (--mc-*),
- * set per theme on <html>. Text highlights (::highlight) can't reliably read
- * variables, so their rules are written out once per theme.
+ * ROLES lists every colour Microcorruption+ shows: its own panels and syntax
+ * colours, and every colour the site itself sets (in its stylesheet or inline).
+ * A theme is a value for each role, so TypeScript rejects a theme that leaves
+ * one out. To add a colour anywhere: add a role here, give every theme a
+ * value, and use it as var(--mc-<role>) (or v("<role>") in inline styles).
+ *
+ * SITE_RULES maps each colour rule of the site to the roles that replace it.
+ * test/theme.test.ts checks it against the downloaded copy of the site
+ * (any colour rule not listed fails the test) and checks text contrast for
+ * every theme.
  */
+import { PALETTES } from "./palettes";
+
+/** Every colour role, with where it shows up. */
+export const ROLES = {
+  // ---- the page (site elements)
+  "page-bg": "Page background (body)",
+  "page-fg": "Page text: memory dump, registers, console output",
+  link: "Links in the page text",
+  "box-bg": "Inside of the site's boxes (Disassembly, Registers, …)",
+  "box-gold": "Gold box borders and header bars",
+  "box-teal": "Teal box borders and header bars",
+  "box-head-fg": "Text on box header bars",
+  insn: "Disassembly text when syntax colours are off",
+  "insn-label": "Function labels (<main>) when syntax colours are off",
+  "pc-fg": "Current instruction text (the site colours it red)",
+  "pc-bg": "Current instruction row background",
+  "pc-bar": "Current instruction marker bar",
+  "bp-bg": "Breakpoint row background (the site uses dark blue)",
+  "bp-fg": "Breakpoint row text when syntax colours are off",
+  "bp-bar": "Breakpoint marker bar",
+  watch: "Tracked-register markers in the memory dump (the site's track command)",
+  "mem-cell-border": "Border around each memory byte group",
+  "console-bg": "Debugger console and I/O input boxes",
+  "console-fg": "Text in the console and I/O input boxes",
+  "io-border": "Border of the I/O output box",
+  "dialog-bg": "The site's pop-up dialogs (door unlocked, …)",
+  "dialog-fg": "Text in the site's pop-up dialogs",
+  "disabled-bg": "Disabled site buttons",
+  "disabled-fg": "Text on disabled site buttons",
+  "error-fg": "Unknown-command message in the console",
+  "head-btn-hover-fg": "Text of a hovered button on a box header bar",
+  // ---- Microcorruption+ panels, dialogs and popups
+  panel: "Settings window and colour-key popups",
+  "panel-fg": "Text in the settings window and popups",
+  fg: "Main text in our panels and menus",
+  row: "History and call-stack rows",
+  "row-cur": "Text of the current history row",
+  "cur-row": "Current history row background",
+  dim: "Secondary text: step numbers, frame depth, return info",
+  muted: "Hints in settings and popups",
+  status: "History status line, frame ranges",
+  border: "Borders of our panels and controls",
+  rule: "Divider lines",
+  btn: "Button background",
+  "btn-hover": "Button background on hover",
+  danger: "The \"Clear all data\" button",
+  "danger-fg": "Text on the \"Clear all data\" button",
+  "danger-border": "Border of the \"Clear all data\" button",
+  "danger-hover": "The \"Clear all data\" button on hover",
+  slider: "History timeline slider",
+  input: "Text boxes in the settings window",
+  "input-fg": "Text in our text boxes",
+  hover: "Row hover tint",
+  shadow: "Drop shadows",
+  backdrop: "Behind the settings window",
+  heading: "Section headings in settings and popups",
+  accent: "Settings window title bar",
+  "accent-fg": "Text on the settings title bar",
+  good: "Success messages; branch will be taken",
+  bad: "Errors, overwritten return addresses; branch won't be taken",
+  warn: "Warnings; what a history step changed",
+  note: "Your comments",
+  "frame-a": "Stack frame bracket (even depth)",
+  "frame-b": "Stack frame bracket (odd depth)",
+  "frame-a-bg": "Key swatch for frame tint (even)",
+  "frame-b-bg": "Key swatch for frame tint (odd)",
+  "br-fwd": "Forward jump arrows",
+  "br-fwd-head": "Forward jump arrowheads",
+  "br-back": "Backward jump (loop) arrows",
+  "br-back-head": "Backward jump arrowheads",
+  "sw-last": "Header swatch: changed by the last step",
+  "sw-recent": "Header swatch: changed in the steps before",
+  "sw-border": "Border around key swatches",
+  // ---- text highlights (memory dump, registers)
+  "chg-last": "Changed by the last step",
+  "chg-last-fg": "Text changed by the last step",
+  "chg-recent": "Changed in the few steps before",
+  "mem-frame-a": "Stack frame bytes (even depth)",
+  "mem-frame-b": "Stack frame bytes (odd depth)",
+  retslot: "Saved return address",
+  retbad: "Overwritten return address background",
+  "retbad-fg": "Overwritten return address text",
+  // ---- syntax colours (disassembly and current instruction)
+  "syn-addr": "Address",
+  "syn-bytes": "Instruction bytes",
+  "syn-label": "Function label",
+  "syn-mnemonic": "Instruction",
+  "syn-flow": "Control flow (call, jz, ret)",
+  "syn-stack": "Stack (push, pop)",
+  "syn-compare": "Compare / test",
+  "syn-reg": "Register",
+  "syn-imm": "Immediate value",
+  "syn-abs": "Absolute address",
+  "syn-num": "Offset / number",
+  "syn-rel": "Relative jump target",
+  "syn-sym": "Symbol after a jump target",
+  "syn-str": "String at an address",
+  "syn-comment": "Code changed since it was loaded",
+} as const;
+
+export type Role = keyof typeof ROLES;
+/** A theme: a colour for every role. */
+export type Theme = Record<Role, string>;
+
 export const THEMES = ["dark", "light", "solarized", "solarized-dark", "dracula", "contrast"] as const;
 export type ThemeName = (typeof THEMES)[number];
 
@@ -18,557 +128,167 @@ export const THEME_LABELS: Record<ThemeName, string> = {
   contrast: "High contrast",
 };
 
-type Syntax = Record<
-  "addr" | "bytes" | "label" | "mnemonic" | "flow" | "stack" | "compare" | "reg" | "imm" | "abs" | "num" | "rel" | "sym" | "str" | "comment",
-  string
->;
-
-interface Palette {
-  syntax: Syntax;
-  /** Text highlights in the listing and memory dump. */
-  hl: { last: string; lastFg: string; recent: string; frameA: string; frameB: string; retslot: string; retbad: string; retbadFg: string };
-  /** CSS variables for everything else. */
-  vars: Record<string, string>;
-}
-
-const DARK: Palette = {
-  syntax: {
-    addr: "#7f8c99",
-    bytes: "#5d6e7d",
-    label: "#d4b46a",
-    mnemonic: "#e8e8e8",
-    flow: "#ff9e57",
-    stack: "#c792ea",
-    compare: "#5fd7c8",
-    reg: "#82aaff",
-    imm: "#b5e07a",
-    abs: "#ffcb6b",
-    num: "#f78c6c",
-    rel: "#ff9e57",
-    sym: "#9aa7b3",
-    str: "#e5c07b",
-    comment: "#ff6b6b",
-  },
-  hl: {
-    last: "rgba(255, 190, 0, 0.55)",
-    lastFg: "#fff",
-    recent: "rgba(80, 150, 255, 0.35)",
-    frameA: "rgba(0, 185, 160, 0.26)",
-    frameB: "rgba(199, 146, 234, 0.3)",
-    retslot: "#3ddc84",
-    retbad: "rgba(255, 50, 50, 0.75)",
-    retbadFg: "#fff",
-  },
-  vars: {
-    "page-bg": "#1d272f",
-    "page-fg": "#fff",
-    panel: "#1d2630",
-    "panel-fg": "#dde3e8",
-    fg: "#e8e8e8",
-    row: "#ddd",
-    "row-cur": "#fff",
-    dim: "#7f8c99",
-    muted: "#93a1ad",
-    status: "#9aa7b3",
-    border: "#4a5a6a",
-    rule: "#3a4c5a",
-    btn: "#33475b",
-    "btn-hover": "#45617c",
-    input: "#111a22",
-    "input-fg": "#cfd8df",
-    hover: "rgba(255, 255, 255, 0.06)",
-    shadow: "rgba(0, 0, 0, 0.55)",
-    backdrop: "rgba(5, 10, 15, 0.6)",
-    heading: "#5fd7c8",
-    accent: "#e6a01e",
-    "accent-fg": "#1d2630",
-    good: "#3ddc84",
-    bad: "#ff6b6b",
-    warn: "#ffcb6b",
-    note: "#8fbf7f",
-    "pc-bg": "rgba(255, 80, 80, 0.16)",
-    pc: "#ff5050",
-    "cur-row": "rgba(236, 147, 0, 0.28)",
-    "frame-a": "#2fd3bb",
-    "frame-b": "#d3a6f0",
-    "frame-a-bg": "rgba(0, 185, 160, 0.45)",
-    "frame-b-bg": "rgba(199, 146, 234, 0.5)",
-    "br-fwd": "rgba(160, 180, 200, 0.55)",
-    "br-fwd-head": "rgba(160, 180, 200, 0.7)",
-    "br-back": "rgba(199, 146, 234, 0.65)",
-    "br-back-head": "rgba(199, 146, 234, 0.8)",
-    "sw-last": "#ffbe00",
-    "sw-recent": "#5096ff",
-    "sw-border": "rgba(255, 255, 255, 0.25)",
-    "gold": "#ec9300",
-    "teal": "#00b9a0",
-    "box-head-fg": "#26343e",
-  },
-};
-
-const LIGHT: Palette = {
-  syntax: {
-    addr: "#6a737d",
-    bytes: "#9aa3ad",
-    label: "#8a5a00",
-    mnemonic: "#1f2328",
-    flow: "#c24e00",
-    stack: "#8250df",
-    compare: "#0a7a6a",
-    reg: "#0550ae",
-    imm: "#2f7a00",
-    abs: "#9a6700",
-    num: "#b4361a",
-    rel: "#c24e00",
-    sym: "#57606a",
-    str: "#7d5c00",
-    comment: "#cf222e",
-  },
-  hl: {
-    last: "rgba(255, 190, 0, 0.6)",
-    lastFg: "#000",
-    recent: "rgba(80, 150, 255, 0.28)",
-    frameA: "rgba(0, 170, 145, 0.18)",
-    frameB: "rgba(150, 90, 220, 0.16)",
-    retslot: "#1a7f37",
-    retbad: "rgba(220, 30, 30, 0.8)",
-    retbadFg: "#fff",
-  },
-  vars: {
-    "page-bg": "#f6f8fa",
-    "page-fg": "#1f2328",
-    panel: "#ffffff",
-    "panel-fg": "#1f2328",
-    fg: "#1f2328",
-    row: "#24292f",
-    "row-cur": "#000",
-    dim: "#6a737d",
-    muted: "#57606a",
-    status: "#57606a",
-    border: "#c8d1da",
-    rule: "#d8dee4",
-    btn: "#eef1f4",
-    "btn-hover": "#dde3ea",
-    input: "#ffffff",
-    "input-fg": "#1f2328",
-    hover: "rgba(0, 0, 0, 0.05)",
-    shadow: "rgba(0, 0, 0, 0.2)",
-    backdrop: "rgba(30, 40, 50, 0.35)",
-    heading: "#0a7a6a",
-    accent: "#e6a01e",
-    "accent-fg": "#1d2630",
-    good: "#1a7f37",
-    bad: "#cf222e",
-    warn: "#9a6700",
-    note: "#3f7d2b",
-    "pc-bg": "rgba(255, 80, 80, 0.14)",
-    pc: "#d1242f",
-    "cur-row": "rgba(236, 147, 0, 0.25)",
-    "frame-a": "#0a9a85",
-    "frame-b": "#8250df",
-    "frame-a-bg": "rgba(0, 170, 145, 0.3)",
-    "frame-b-bg": "rgba(150, 90, 220, 0.28)",
-    "br-fwd": "rgba(90, 105, 120, 0.5)",
-    "br-fwd-head": "rgba(90, 105, 120, 0.7)",
-    "br-back": "rgba(130, 80, 223, 0.6)",
-    "br-back-head": "rgba(130, 80, 223, 0.8)",
-    "sw-last": "#ffbe00",
-    "sw-recent": "#5096ff",
-    "sw-border": "rgba(0, 0, 0, 0.25)",
-    "gold": "#ec9300",
-    "teal": "#00b9a0",
-    "box-head-fg": "#1d2630",
-  },
-};
-
-// Solarized Light: base3 background, base00 text, the standard accents.
-const SOL = {
-  base03: "#002b36",
-  base02: "#073642",
-  base01: "#586e75",
-  base00: "#657b83",
-  base1: "#93a1a1",
-  base2: "#eee8d5",
-  base3: "#fdf6e3",
-  yellow: "#b58900",
-  orange: "#cb4b16",
-  red: "#dc322f",
-  magenta: "#d33682",
-  violet: "#6c71c4",
-  blue: "#268bd2",
-  cyan: "#2aa198",
-  green: "#859900",
-};
-
-const SOLARIZED: Palette = {
-  syntax: {
-    addr: SOL.base1,
-    bytes: SOL.base1,
-    label: SOL.yellow,
-    mnemonic: SOL.base02,
-    flow: SOL.orange,
-    stack: SOL.violet,
-    compare: SOL.cyan,
-    reg: SOL.blue,
-    imm: SOL.green,
-    abs: SOL.yellow,
-    num: SOL.magenta,
-    rel: SOL.orange,
-    sym: SOL.base00,
-    str: SOL.yellow,
-    comment: SOL.red,
-  },
-  hl: {
-    last: "rgba(181, 137, 0, 0.4)",
-    lastFg: SOL.base03,
-    recent: "rgba(38, 139, 210, 0.22)",
-    frameA: "rgba(42, 161, 152, 0.18)",
-    frameB: "rgba(108, 113, 196, 0.17)",
-    retslot: SOL.green,
-    retbad: "rgba(220, 50, 47, 0.85)",
-    retbadFg: SOL.base3,
-  },
-  vars: {
-    "page-bg": SOL.base3,
-    "page-fg": SOL.base01,
-    panel: SOL.base3,
-    "panel-fg": SOL.base01,
-    fg: SOL.base01,
-    row: SOL.base00,
-    "row-cur": SOL.base02,
-    dim: SOL.base1,
-    muted: SOL.base00,
-    status: SOL.base00,
-    border: "#d3cbb7",
-    rule: "#e4ddc8",
-    btn: SOL.base2,
-    "btn-hover": "#e3dcc6",
-    input: "#fffbf0",
-    "input-fg": SOL.base01,
-    hover: "rgba(88, 110, 117, 0.08)",
-    shadow: "rgba(0, 43, 54, 0.2)",
-    backdrop: "rgba(0, 43, 54, 0.3)",
-    heading: SOL.cyan,
-    accent: SOL.yellow,
-    "accent-fg": SOL.base3,
-    good: SOL.green,
-    bad: SOL.red,
-    warn: SOL.yellow,
-    note: SOL.green,
-    "pc-bg": "rgba(220, 50, 47, 0.12)",
-    pc: SOL.red,
-    "cur-row": "rgba(181, 137, 0, 0.22)",
-    "frame-a": SOL.cyan,
-    "frame-b": SOL.violet,
-    "frame-a-bg": "rgba(42, 161, 152, 0.3)",
-    "frame-b-bg": "rgba(108, 113, 196, 0.3)",
-    "br-fwd": "rgba(101, 123, 131, 0.5)",
-    "br-fwd-head": "rgba(101, 123, 131, 0.7)",
-    "br-back": "rgba(108, 113, 196, 0.6)",
-    "br-back-head": "rgba(108, 113, 196, 0.8)",
-    "sw-last": "#e0b020",
-    "sw-recent": "#5aa5e0",
-    "sw-border": "rgba(0, 43, 54, 0.25)",
-    "gold": SOL.yellow,
-    "teal": SOL.cyan,
-    "box-head-fg": SOL.base02,
-  },
-};
-
-const SOLARIZED_DARK: Palette = {
-  syntax: { ...SOLARIZED.syntax, addr: SOL.base01, bytes: SOL.base01, mnemonic: SOL.base1, sym: "#839496" },
-  hl: {
-    last: "rgba(181, 137, 0, 0.5)",
-    lastFg: SOL.base3,
-    recent: "rgba(38, 139, 210, 0.35)",
-    frameA: "rgba(42, 161, 152, 0.25)",
-    frameB: "rgba(108, 113, 196, 0.3)",
-    retslot: SOL.green,
-    retbad: "rgba(220, 50, 47, 0.85)",
-    retbadFg: SOL.base3,
-  },
-  vars: {
-    ...DARK.vars,
-    "page-bg": SOL.base03,
-    "page-fg": "#839496",
-    panel: SOL.base02,
-    "panel-fg": SOL.base1,
-    fg: SOL.base1,
-    row: "#839496",
-    "row-cur": SOL.base2,
-    dim: SOL.base01,
-    muted: SOL.base00,
-    status: SOL.base00,
-    border: "#1f4f5c",
-    rule: "#0d3f4b",
-    btn: "#0d4655",
-    "btn-hover": "#16596a",
-    input: "#00212b",
-    "input-fg": SOL.base1,
-    hover: "rgba(147, 161, 161, 0.08)",
-    heading: SOL.cyan,
-    accent: SOL.yellow,
-    "accent-fg": SOL.base03,
-    good: SOL.green,
-    bad: SOL.red,
-    warn: SOL.yellow,
-    note: SOL.green,
-    pc: SOL.red,
-    "pc-bg": "rgba(220, 50, 47, 0.18)",
-    "cur-row": "rgba(181, 137, 0, 0.3)",
-    "frame-a": SOL.cyan,
-    "frame-b": SOL.violet,
-    "frame-a-bg": "rgba(42, 161, 152, 0.45)",
-    "frame-b-bg": "rgba(108, 113, 196, 0.5)",
-    "br-fwd": "rgba(131, 148, 150, 0.5)",
-    "br-fwd-head": "rgba(131, 148, 150, 0.7)",
-    "br-back": "rgba(108, 113, 196, 0.7)",
-    "br-back-head": "rgba(108, 113, 196, 0.9)",
-    gold: SOL.yellow,
-    teal: SOL.cyan,
-    "box-head-fg": SOL.base03,
-  },
-};
-
-const DRAC = {
-  bg: "#282a36",
-  line: "#44475a",
-  fg: "#f8f8f2",
-  comment: "#6272a4",
-  cyan: "#8be9fd",
-  green: "#50fa7b",
-  orange: "#ffb86c",
-  pink: "#ff79c6",
-  purple: "#bd93f9",
-  red: "#ff5555",
-  yellow: "#f1fa8c",
-};
-
-const DRACULA: Palette = {
-  syntax: {
-    addr: DRAC.comment,
-    bytes: "#525a7e",
-    label: DRAC.yellow,
-    mnemonic: DRAC.fg,
-    flow: DRAC.pink,
-    stack: DRAC.purple,
-    compare: DRAC.cyan,
-    reg: "#9aa5ff",
-    imm: DRAC.green,
-    abs: DRAC.orange,
-    num: DRAC.orange,
-    rel: DRAC.pink,
-    sym: "#a4aac8",
-    str: DRAC.yellow,
-    comment: DRAC.red,
-  },
-  hl: {
-    last: "rgba(241, 250, 140, 0.45)",
-    lastFg: DRAC.bg,
-    recent: "rgba(189, 147, 249, 0.35)",
-    frameA: "rgba(139, 233, 253, 0.18)",
-    frameB: "rgba(255, 121, 198, 0.2)",
-    retslot: DRAC.green,
-    retbad: "rgba(255, 85, 85, 0.85)",
-    retbadFg: "#fff",
-  },
-  vars: {
-    ...DARK.vars,
-    "page-bg": DRAC.bg,
-    "page-fg": DRAC.fg,
-    panel: "#21222c",
-    "panel-fg": DRAC.fg,
-    fg: DRAC.fg,
-    row: "#e2e2dc",
-    "row-cur": "#fff",
-    dim: DRAC.comment,
-    muted: "#a4aac8",
-    status: "#a4aac8",
-    border: DRAC.line,
-    rule: "#383a4a",
-    btn: DRAC.line,
-    "btn-hover": "#565a73",
-    input: "#1e1f29",
-    "input-fg": DRAC.fg,
-    hover: "rgba(255, 255, 255, 0.06)",
-    heading: DRAC.cyan,
-    accent: DRAC.purple,
-    "accent-fg": DRAC.bg,
-    good: DRAC.green,
-    bad: DRAC.red,
-    warn: DRAC.yellow,
-    note: DRAC.green,
-    pc: DRAC.red,
-    "pc-bg": "rgba(255, 85, 85, 0.18)",
-    "cur-row": "rgba(68, 71, 90, 0.9)",
-    "frame-a": DRAC.cyan,
-    "frame-b": DRAC.pink,
-    "frame-a-bg": "rgba(139, 233, 253, 0.4)",
-    "frame-b-bg": "rgba(255, 121, 198, 0.45)",
-    "br-fwd": "rgba(98, 114, 164, 0.8)",
-    "br-fwd-head": "rgba(98, 114, 164, 1)",
-    "br-back": "rgba(189, 147, 249, 0.7)",
-    "br-back-head": "rgba(189, 147, 249, 0.9)",
-    "sw-last": "#e8f07a",
-    "sw-recent": DRAC.purple,
-    gold: DRAC.orange,
-    teal: DRAC.purple,
-    "box-head-fg": DRAC.bg,
-  },
-};
-
-const CONTRAST: Palette = {
-  syntax: {
-    addr: "#b8b8b8",
-    bytes: "#8f8f8f",
-    label: "#ffd700",
-    mnemonic: "#ffffff",
-    flow: "#ffa040",
-    stack: "#e38cff",
-    compare: "#00ffd5",
-    reg: "#79bfff",
-    imm: "#80ff5c",
-    abs: "#ffe14d",
-    num: "#ff9a70",
-    rel: "#ffa040",
-    sym: "#d0d0d0",
-    str: "#ffe14d",
-    comment: "#ff5c5c",
-  },
-  hl: {
-    last: "rgba(255, 215, 0, 0.75)",
-    lastFg: "#000",
-    recent: "rgba(60, 140, 255, 0.55)",
-    frameA: "rgba(0, 220, 190, 0.3)",
-    frameB: "rgba(220, 120, 255, 0.32)",
-    retslot: "#3dff7a",
-    retbad: "#ff2020",
-    retbadFg: "#fff",
-  },
-  vars: {
-    ...DARK.vars,
-    "page-bg": "#000",
-    "page-fg": "#fff",
-    panel: "#0a0a0a",
-    "panel-fg": "#fff",
-    fg: "#fff",
-    row: "#f0f0f0",
-    "row-cur": "#fff",
-    dim: "#b8b8b8",
-    muted: "#c8c8c8",
-    status: "#c8c8c8",
-    border: "#8a8a8a",
-    rule: "#5a5a5a",
-    btn: "#1e1e1e",
-    "btn-hover": "#383838",
-    input: "#000",
-    "input-fg": "#fff",
-    hover: "rgba(255, 255, 255, 0.12)",
-    shadow: "rgba(0, 0, 0, 0.8)",
-    heading: "#00ffd5",
-    accent: "#ffb000",
-    "accent-fg": "#000",
-    good: "#3dff7a",
-    bad: "#ff5c5c",
-    warn: "#ffe14d",
-    note: "#9dff7a",
-    pc: "#ff4040",
-    "pc-bg": "rgba(255, 64, 64, 0.3)",
-    "cur-row": "rgba(255, 176, 0, 0.4)",
-    "frame-a": "#00ffd5",
-    "frame-b": "#e38cff",
-    "frame-a-bg": "rgba(0, 220, 190, 0.55)",
-    "frame-b-bg": "rgba(220, 120, 255, 0.55)",
-    "br-fwd": "rgba(200, 200, 200, 0.75)",
-    "br-fwd-head": "#d0d0d0",
-    "br-back": "rgba(227, 140, 255, 0.9)",
-    "br-back-head": "#e38cff",
-    "sw-border": "rgba(255, 255, 255, 0.6)",
-    gold: "#ffb000",
-    teal: "#00e0c0",
-    "box-head-fg": "#000",
-  },
-};
-
-export const PALETTES: Record<ThemeName, Palette> = {
-  dark: DARK,
-  light: LIGHT,
-  solarized: SOLARIZED,
-  "solarized-dark": SOLARIZED_DARK,
-  dracula: DRACULA,
-  contrast: CONTRAST,
-};
-
 export const isTheme = (v: unknown): v is ThemeName => typeof v === "string" && (THEMES as readonly string[]).includes(v);
 
 /** A theme variable, for inline styles: v("bad") → "var(--mc-bad)". */
-export const v = (name: string) => `var(--mc-${name})`;
+export const v = (role: Role) => `var(--mc-${role})`;
 /** A syntax colour variable, for inline styles. */
-export const syn = (k: keyof Syntax) => `var(--mc-syn-${k})`;
+export const syn = (k: string) => `var(--mc-syn-${k})`;
+
+/**
+ * Every colour rule of the site, and what replaces it. `site` is the
+ * selector exactly as the site's stylesheet writes it (or "inline: …" for a
+ * colour its script sets on an element); `css` is our replacement.
+ * Selectors are prefixed with :root so they beat the site's rule whatever
+ * order the stylesheets load in.
+ */
+export const SITE_RULES: { site: string; css: string }[] = [
+  { site: "body", css: ":root body { background: var(--mc-page-bg); color: var(--mc-page-fg); }" },
+  { site: "a", css: ":root a:not(.orange, .oorange, .ggreen) { color: var(--mc-link); }" },
+  { site: "a:visited", css: ":root a:not(.orange, .oorange, .ggreen):visited { color: var(--mc-link); }" },
+  { site: "h3 .highlight", css: ":root h3 .highlight { color: var(--mc-page-fg); }" },
+  { site: "#tutorial", css: ":root #tutorial { color: var(--mc-page-fg); }" },
+  { site: ".insn", css: ":root .insn { color: var(--mc-insn); }" },
+  { site: ".insnlabel", css: ":root .insnlabel { color: var(--mc-insn-label); }" },
+  { site: ".wrongcmd", css: ":root .wrongcmd { color: var(--mc-error-fg); }" },
+  { site: ".gold-box", css: ":root .gold-box { border-color: var(--mc-box-gold); background: var(--mc-box-bg); }" },
+  { site: ".gold-box h2", css: ":root .gold-box h2 { background-color: var(--mc-box-gold); color: var(--mc-box-head-fg); }" },
+  { site: ".teal-box", css: ":root .teal-box { border-color: var(--mc-box-teal); background: var(--mc-box-bg); }" },
+  { site: ".teal-box h2", css: ":root .teal-box h2 { background-color: var(--mc-box-teal); color: var(--mc-box-head-fg); }" },
+  { site: "#memorybox span", css: ":root #memorybox span { border-color: var(--mc-mem-cell-border); }" },
+  { site: "#memorybox div.watchline", css: ":root #memorybox div.watchline { border-bottom-color: var(--mc-watch); }" },
+  { site: "#memorybox span.watchbox", css: ":root #memorybox span.watchbox { border-color: var(--mc-watch); }" },
+  { site: "#memorybox span.pointedat", css: ":root #memorybox span.pointedat { border-color: var(--mc-watch); }" },
+  { site: "div#io_output_box", css: ":root div#io_output_box { border-color: var(--mc-io-border); }" },
+  { site: "div.myalert_inner", css: ":root div.myalert_inner { background: var(--mc-dialog-bg); color: var(--mc-dialog-fg); }" },
+  { site: "textarea", css: ":root textarea { background: var(--mc-console-bg); color: var(--mc-console-fg); }" },
+  {
+    site: ".button:disabled,.button:disabled:hover",
+    css: ":root .button:disabled, :root .button:disabled:hover { background: var(--mc-disabled-bg); color: var(--mc-disabled-fg); }",
+  },
+  // inputs have no colour in the site's CSS: they use the browser's white box
+  { site: "input (browser default)", css: ":root .textentrywrap input, :root input#io_input_box, :root input.textentry { background: var(--mc-console-bg); color: var(--mc-console-fg); }" },
+  // set by the site's script: style="color: red" on the current instruction,
+  // style="background: #00a" on a breakpoint
+  {
+    site: 'inline: c.color="red"',
+    css: '#asmbox .insn[style*="red"] { color: var(--mc-pc-fg) !important; background: var(--mc-pc-bg); box-shadow: inset 2px 0 var(--mc-pc-bar); }',
+  },
+  {
+    site: 'inline: c.background="#00a"',
+    css: '#asmbox .insn[style*="background"] { background: var(--mc-bp-bg) !important; color: var(--mc-bp-fg); box-shadow: inset 3px 0 var(--mc-bp-bar); }\n' +
+      '#asmbox .insn[style*="background"][style*="red"] { color: var(--mc-pc-fg) !important; box-shadow: inset 2px 0 var(--mc-pc-bar), inset 5px 0 var(--mc-bp-bar); }',
+  },
+];
+
+/**
+ * Site colour rules every theme keeps as they are, with the reason. These
+ * are brand-coloured buttons and bars, or parts of other pages and the
+ * tutorial that sit on their own backgrounds.
+ */
+export const SITE_KEPT: Record<string, string> = {
+  ".ggreen": "brand green text",
+  ".oorange": "brand orange text",
+  ".orange": "brand orange text",
+  ".red": "red text class the debugger doesn't use",
+  ".button.green": "brand button",
+  ".button.green:hover": "brand button",
+  ".button.orange": "brand button",
+  ".button.orange:hover": "brand button",
+  ".button.red": "brand button",
+  ".button.red:hover": "brand button",
+  ".button.grey": "brand button",
+  ".button.grey:hover": "brand button",
+  ".grey_select": "grey dropdown with its own background",
+  ".grey_select:focus": "grey dropdown with its own background",
+  h3: "grey headings, readable on every theme",
+  h4: "grey headings, readable on every theme",
+  "#header": "white top bar",
+  "#nav li a": "top bar links (on the white bar)",
+  ".logo": "logo on white",
+  "#footer": "white footer",
+  img: "transparent image text",
+  "table td,table th": "tables on other pages",
+  ".green_table": "tables on other pages",
+  ".green_table th": "tables on other pages",
+  ".grey_table": "tables on other pages",
+  ".grey_table th": "tables on other pages",
+  ".orange_table": "tables on other pages",
+  ".orange_table th": "tables on other pages",
+  ".page_header": "header rule on other pages",
+  ".alert-info": "coloured alert with its own background",
+  ".alert-error": "coloured alert with its own background",
+  ".map_float_left_done": "map page",
+  ".map_level_done_css": "map page",
+  ".map_level_not_done_css": "map page",
+  ".cities": "map page",
+  "#cities a.citynotcomplete": "map page",
+  "#cities a.citynotcomplete:visited": "map page",
+  "#cities a.citycomplete": "map page",
+  "#cities a.citycomplete:visited": "map page",
+  "#cities a.citylacksprereqs": "map page",
+  "#cities a.citylacksprereqs:visited": "map page",
+  "#starthere a": "brand orange link",
+  "#starthere a:visited": "brand orange link",
+  "tr.highlight td": "black on white table row",
+  "tr.highlight td a,tr.highlight td a:visited": "black on white table row",
+  "ul.barcontainer li.ggreen": "progress bars",
+  "ul.barcontainer li.oorange": "progress bars",
+  "ul.barcontainer li span.col-count": "progress bars",
+  ".hof_gray_italic": "grey text, readable on every theme",
+  "div.debug-menu": "grey menu bar with its own background",
+  "#right-menu ul li a": "teal menu buttons",
+  "div#real_bg": "dimming overlay behind dialogs",
+  "a.youwin_link:link": "link inside the dialog (red/orange/blue)",
+  "a.youwin_link:visited": "link inside the dialog",
+  "a.youwin_link:hover": "link inside the dialog",
+  "a.youwin_link:active": "link inside the dialog",
+  ".tipsy-inner": "black tooltips",
+  ".tipsy-arrow": "black tooltips",
+  ".tipsy-arrow-n": "black tooltips",
+  ".tipsy-arrow-s": "black tooltips",
+  ".tipsy-arrow-e": "black tooltips",
+  ".tipsy-arrow-w": "black tooltips",
+  ".tipsy-n .tipsy-arrow": "black tooltips",
+  ".tipsy-nw .tipsy-arrow": "black tooltips",
+  ".tipsy-ne .tipsy-arrow": "black tooltips",
+  ".tipsy-s .tipsy-arrow": "black tooltips",
+  ".tipsy-sw .tipsy-arrow": "black tooltips",
+  ".tipsy-se .tipsy-arrow": "black tooltips",
+  ".tipsy-e .tipsy-arrow": "black tooltips",
+  ".tipsy-w .tipsy-arrow": "black tooltips",
+  ".rtf--mb__c>span": "floating 'min' button",
+  ".rtf--mb": "floating 'min' button",
+  ".rtf--ab__c>span": "floating 'min' button",
+  ".rtf--ab": "floating 'min' button",
+};
 
 const scope = (t: ThemeName) => (t === "dark" ? ":root" : `html.mcplus-theme-${t}`);
 
 function varsCss(t: ThemeName): string {
   const p = PALETTES[t];
-  const decl = [
-    ...Object.entries(p.vars).map(([k, c]) => `--mc-${k}: ${c};`),
-    ...Object.entries(p.syntax).map(([k, c]) => `--mc-syn-${k}: ${c};`),
-    `--mcplus-last: ${p.hl.last};`,
-    `--mcplus-last-fg: ${p.hl.lastFg};`,
-    `--mcplus-recent: ${p.hl.recent};`,
-  ];
-  return `${scope(t)} { ${decl.join(" ")} }`;
+  return `${scope(t)} { ${Object.entries(p).map(([k, c]) => `--mc-${k}: ${c};`).join(" ")} }`;
 }
 
+/** ::highlight can't reliably read variables, so these are written per theme. */
 function highlightCss(t: ThemeName): string {
   const p = PALETTES[t];
   const s = t === "dark" ? "" : `html.mcplus-theme-${t} `;
   const rule = (name: string, body: string) => `${s}::highlight(${name}) { ${body} }`;
+  const synRoles = (Object.keys(p) as Role[]).filter((r) => r.startsWith("syn-"));
   return [
-    ...Object.entries(p.syntax).map(([k, c]) => rule(`mc-${k}`, `color: ${c};`)),
-    rule("mc-mem-last", `background-color: ${p.hl.last}; color: ${p.hl.lastFg};`),
-    rule("mc-mem-recent", `background-color: ${p.hl.recent};`),
-    rule("mc-frame-a", `background-color: ${p.hl.frameA};`),
-    rule("mc-frame-b", `background-color: ${p.hl.frameB};`),
-    rule("mc-retslot", `color: ${p.hl.retslot}; text-decoration: underline 1px ${p.hl.retslot};`),
-    rule("mc-retbad", `background-color: ${p.hl.retbad}; color: ${p.hl.retbadFg};`),
+    ...synRoles.map((r) => rule(`mc-${r.slice(4)}`, `color: ${p[r]};`)),
+    rule("mc-mem-last", `background-color: ${p["chg-last"]}; color: ${p["chg-last-fg"]};`),
+    rule("mc-mem-recent", `background-color: ${p["chg-recent"]};`),
+    rule("mc-frame-a", `background-color: ${p["mem-frame-a"]};`),
+    rule("mc-frame-b", `background-color: ${p["mem-frame-b"]};`),
+    rule("mc-retslot", `color: ${p.retslot}; text-decoration: underline 1px ${p.retslot};`),
+    rule("mc-retbad", `background-color: ${p.retbad}; color: ${p["retbad-fg"]};`),
   ].join("\n");
 }
 
-/**
- * Restyles the site's own elements for every theme except Dark, which leaves
- * the site exactly as it is.
- */
-const SITE_OVERRIDES = (t: ThemeName) => {
-  const s = `html.mcplus-theme-${t}`;
-  return `
-${s}, ${s} body { background: var(--mc-page-bg); color: var(--mc-page-fg); }
-${s} a, ${s} a:visited, ${s} #tutorial { color: var(--mc-page-fg); }
-${s} .insn { color: var(--mc-fg); }
-${s} .insnlabel { color: var(--mc-syn-label); }
-${s} #memorybox span { border-color: var(--mc-page-bg); }
-${s} .gold-box { border-color: var(--mc-gold); }
-${s} .gold-box h2 { background-color: var(--mc-gold); color: var(--mc-box-head-fg); }
-${s} .teal-box { border-color: var(--mc-teal); }
-${s} .teal-box h2 { background-color: var(--mc-teal); color: var(--mc-box-head-fg); }
-${s} .gold-box, ${s} .teal-box { background: var(--mc-panel); }
-${s} div.myalert_inner { background: var(--mc-panel); color: var(--mc-panel-fg); box-shadow: 0 10px 40px var(--mc-shadow); }
-${s} div#io_output_box { border-color: var(--mc-border); }
-${s} table td, ${s} table th { border-color: var(--mc-border); }
-${s} .page_header { border-bottom-color: var(--mc-border); }
-${s} h3 .highlight { color: var(--mc-fg); }
-${s} .textentrywrap input, ${s} .textentrywrap textarea, ${s} #ioresponses input, ${s} input[type=text], ${s} textarea {
-  background: var(--mc-input); color: var(--mc-input-fg); border: 1px solid var(--mc-border); }
-${s} .button:disabled, ${s} .button:disabled:hover { background: var(--mc-btn); color: var(--mc-dim); }
-`;
-};
-
-/** All theme CSS: variables, highlight colours, and site overrides. */
-export const THEME_CSS = [
-  ...THEMES.map(varsCss),
-  ...THEMES.map(highlightCss),
-  ...THEMES.filter((t) => t !== "dark").map(SITE_OVERRIDES),
-].join("\n");
+/** All theme CSS: variables, highlight colours, and the site's colour rules. */
+export const THEME_CSS = [...THEMES.map(varsCss), ...THEMES.map(highlightCss), ...SITE_RULES.map((r) => r.css)].join("\n");
 
 /**
  * Puts the theme's class on <html>. At document-start <html> may not exist

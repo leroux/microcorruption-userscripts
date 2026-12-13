@@ -90,7 +90,8 @@ if (args.has("--watch")) {
   let timer: Timer | undefined;
   watch("src", { recursive: true }, () => {
     clearTimeout(timer);
-    timer = setTimeout(build, 50);
+    // a broken build (say, a half-written import) is logged; keep watching
+    timer = setTimeout(() => build().catch((e) => console.error(String(e))), 50);
   });
   console.log("watching src/ ...");
 } else if (!ok) {

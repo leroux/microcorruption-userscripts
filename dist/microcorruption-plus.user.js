@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microcorruption+
 // @namespace    https://github.com/leroux/microcorruption-userscripts
-// @version      0.6.0
+// @version      0.6.1
 // @description  Debugger upgrades for microcorruption.com: execution history / time travel, change highlighting, and more.
 // @match        https://microcorruption.com/*
 // @run-at       document-start
@@ -15,10 +15,10 @@
     // Two installed copies (say, one from GitHub and one from the dev server)
     // would hook the emulator twice and fight; the first one to run wins.
     if (window.__mcplusLoaded) {
-      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.6.0" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
+      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.6.1" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
       return;
     }
-    window.__mcplusLoaded = "0.6.0" + ("" ? ", " + "" : "");
+    window.__mcplusLoaded = "0.6.1" + ("" ? ", " + "" : "");
 (() => {
 
   // src/emu.ts
@@ -221,6 +221,568 @@
     }
   }
 
+  // src/ui/palettes.ts
+  var DARK = {
+    "page-bg": "#1d272f",
+    "page-fg": "#fff",
+    link: "#fff",
+    "box-bg": "transparent",
+    "box-gold": "#ec9300",
+    "box-teal": "#00b9a0",
+    "box-head-fg": "#26343e",
+    insn: "#fff",
+    "insn-label": "#c9a861",
+    "pc-fg": "#ff7676",
+    "pc-bg": "rgba(255, 80, 80, 0.16)",
+    "pc-bar": "#ff5050",
+    "bp-bg": "rgba(70, 110, 255, 0.22)",
+    "bp-fg": "#fff",
+    "bp-bar": "#6f9bff",
+    watch: "red",
+    "mem-cell-border": "#26343e",
+    "console-bg": "#fff",
+    "console-fg": "#000",
+    "io-border": "#6a7279",
+    "dialog-bg": "#26343e",
+    "dialog-fg": "#fff",
+    "disabled-bg": "#000",
+    "disabled-fg": "#555",
+    "error-fg": "#ff4747",
+    "head-btn-hover-fg": "#fff",
+    panel: "#1d2630",
+    "panel-fg": "#dde3e8",
+    fg: "#e8e8e8",
+    row: "#ddd",
+    "row-cur": "#fff",
+    "cur-row": "rgba(236, 147, 0, 0.2)",
+    dim: "#7f8c99",
+    muted: "#93a1ad",
+    status: "#9aa7b3",
+    border: "#4a5a6a",
+    rule: "#3a4c5a",
+    btn: "#33475b",
+    "btn-hover": "#45617c",
+    danger: "#7a2323",
+    "danger-fg": "#fff",
+    "danger-border": "#aa3333",
+    "danger-hover": "#9b2c2c",
+    slider: "rgb(236, 147, 0)",
+    input: "#111a22",
+    "input-fg": "#cfd8df",
+    hover: "rgba(255, 255, 255, 0.06)",
+    shadow: "rgba(0, 0, 0, 0.55)",
+    backdrop: "rgba(5, 10, 15, 0.6)",
+    heading: "#5fd7c8",
+    accent: "#e6a01e",
+    "accent-fg": "#1d2630",
+    good: "#3ddc84",
+    bad: "#ff8585",
+    warn: "#ffcb6b",
+    note: "#8fbf7f",
+    "frame-a": "#2fd3bb",
+    "frame-b": "#d3a6f0",
+    "frame-a-bg": "rgba(0, 185, 160, 0.45)",
+    "frame-b-bg": "rgba(199, 146, 234, 0.5)",
+    "br-fwd": "rgba(160, 180, 200, 0.55)",
+    "br-fwd-head": "rgba(160, 180, 200, 0.7)",
+    "br-back": "rgba(199, 146, 234, 0.65)",
+    "br-back-head": "rgba(199, 146, 234, 0.8)",
+    "sw-last": "#ffbe00",
+    "sw-recent": "#5096ff",
+    "sw-border": "rgba(255, 255, 255, 0.25)",
+    "chg-last": "rgba(255, 190, 0, 0.55)",
+    "chg-last-fg": "#141414",
+    "chg-recent": "rgba(80, 150, 255, 0.35)",
+    "mem-frame-a": "rgba(0, 185, 160, 0.26)",
+    "mem-frame-b": "rgba(199, 146, 234, 0.3)",
+    retslot: "#3ddc84",
+    retbad: "#c62828",
+    "retbad-fg": "#fff",
+    "syn-addr": "#7f8c99",
+    "syn-bytes": "#6f8394",
+    "syn-label": "#d4b46a",
+    "syn-mnemonic": "#e8e8e8",
+    "syn-flow": "#ff9e57",
+    "syn-stack": "#c792ea",
+    "syn-compare": "#5fd7c8",
+    "syn-reg": "#82aaff",
+    "syn-imm": "#b5e07a",
+    "syn-abs": "#ffcb6b",
+    "syn-num": "#f78c6c",
+    "syn-rel": "#ff9e57",
+    "syn-sym": "#9aa7b3",
+    "syn-str": "#e5c07b",
+    "syn-comment": "#ff7575"
+  };
+  var LIGHT = {
+    "page-bg": "#f6f8fa",
+    "page-fg": "#1f2328",
+    link: "#1f2328",
+    "box-bg": "#fff",
+    "box-gold": "#ec9300",
+    "box-teal": "#00b9a0",
+    "box-head-fg": "#1d2630",
+    insn: "#1f2328",
+    "insn-label": "#8a5a00",
+    "pc-fg": "#c4222c",
+    "pc-bg": "rgba(255, 80, 80, 0.14)",
+    "pc-bar": "#d1242f",
+    "bp-bg": "#d6e4ff",
+    "bp-fg": "#0a2a7a",
+    "bp-bar": "#2f6fde",
+    watch: "#d1242f",
+    "mem-cell-border": "#f6f8fa",
+    "console-bg": "#fff",
+    "console-fg": "#1f2328",
+    "io-border": "#c8d1da",
+    "dialog-bg": "#fff",
+    "dialog-fg": "#1f2328",
+    "disabled-bg": "#eef1f4",
+    "disabled-fg": "#8c959f",
+    "error-fg": "#cf222e",
+    "head-btn-hover-fg": "#fff",
+    panel: "#ffffff",
+    "panel-fg": "#1f2328",
+    fg: "#1f2328",
+    row: "#24292f",
+    "row-cur": "#000",
+    "cur-row": "rgba(236, 147, 0, 0.25)",
+    dim: "#6a737d",
+    muted: "#57606a",
+    status: "#57606a",
+    border: "#c8d1da",
+    rule: "#d8dee4",
+    btn: "#eef1f4",
+    "btn-hover": "#dde3ea",
+    danger: "#c62828",
+    "danger-fg": "#fff",
+    "danger-border": "#a31515",
+    "danger-hover": "#a31515",
+    slider: "#e08700",
+    input: "#ffffff",
+    "input-fg": "#1f2328",
+    hover: "rgba(0, 0, 0, 0.05)",
+    shadow: "rgba(0, 0, 0, 0.2)",
+    backdrop: "rgba(30, 40, 50, 0.35)",
+    heading: "#0a7a6a",
+    accent: "#e6a01e",
+    "accent-fg": "#1d2630",
+    good: "#1a7f37",
+    bad: "#c8212d",
+    warn: "#8d5e00",
+    note: "#397227",
+    "frame-a": "#0a9a85",
+    "frame-b": "#8250df",
+    "frame-a-bg": "rgba(0, 170, 145, 0.3)",
+    "frame-b-bg": "rgba(150, 90, 220, 0.28)",
+    "br-fwd": "rgba(90, 105, 120, 0.5)",
+    "br-fwd-head": "rgba(90, 105, 120, 0.7)",
+    "br-back": "rgba(130, 80, 223, 0.6)",
+    "br-back-head": "rgba(130, 80, 223, 0.8)",
+    "sw-last": "#ffbe00",
+    "sw-recent": "#5096ff",
+    "sw-border": "rgba(0, 0, 0, 0.25)",
+    "chg-last": "rgba(255, 190, 0, 0.6)",
+    "chg-last-fg": "#000",
+    "chg-recent": "rgba(80, 150, 255, 0.28)",
+    "mem-frame-a": "rgba(0, 170, 145, 0.18)",
+    "mem-frame-b": "rgba(150, 90, 220, 0.16)",
+    retslot: "#1a7f37",
+    retbad: "#c62828",
+    "retbad-fg": "#fff",
+    "syn-addr": "#6a737d",
+    "syn-bytes": "#778390",
+    "syn-label": "#8a5a00",
+    "syn-mnemonic": "#1f2328",
+    "syn-flow": "#ab4500",
+    "syn-stack": "#7741dc",
+    "syn-compare": "#097162",
+    "syn-reg": "#0550ae",
+    "syn-imm": "#2c7200",
+    "syn-abs": "#885b00",
+    "syn-num": "#b4361a",
+    "syn-rel": "#ab4500",
+    "syn-sym": "#57606a",
+    "syn-str": "#7d5c00",
+    "syn-comment": "#c4202c"
+  };
+  var SOLARIZED = {
+    "page-bg": "#fdf6e3",
+    "page-fg": "#4e6268",
+    link: "#586e75",
+    "box-bg": "#fdf6e3",
+    "box-gold": "#b58900",
+    "box-teal": "#2aa198",
+    "box-head-fg": "#073642",
+    insn: "#566b72",
+    "insn-label": "#826200",
+    "pc-fg": "#c82522",
+    "pc-bg": "rgba(220, 50, 47, 0.08)",
+    "pc-bar": "#dc322f",
+    "bp-bg": "rgba(38, 139, 210, 0.12)",
+    "bp-fg": "#073642",
+    "bp-bar": "#268bd2",
+    watch: "#dc322f",
+    "mem-cell-border": "#fdf6e3",
+    "console-bg": "#fffbf0",
+    "console-fg": "#586e75",
+    "io-border": "#d3cbb7",
+    "dialog-bg": "#fdf6e3",
+    "dialog-fg": "#586e75",
+    "disabled-bg": "#eee8d5",
+    "disabled-fg": "#93a1a1",
+    "error-fg": "#da2825",
+    "head-btn-hover-fg": "#fdf6e3",
+    panel: "#fdf6e3",
+    "panel-fg": "#586e75",
+    fg: "#50646b",
+    row: "#576970",
+    "row-cur": "#073642",
+    "cur-row": "rgba(181, 137, 0, 0.15)",
+    dim: "#758787",
+    muted: "#657b83",
+    status: "#5f747c",
+    border: "#d3cbb7",
+    rule: "#e4ddc8",
+    btn: "#eee8d5",
+    "btn-hover": "#e3dcc6",
+    danger: "#dc322f",
+    "danger-fg": "#fefcf6",
+    "danger-border": "#b02826",
+    "danger-hover": "#b02826",
+    slider: "#b58900",
+    input: "#fffbf0",
+    "input-fg": "#586e75",
+    hover: "rgba(88, 110, 117, 0.08)",
+    shadow: "rgba(0, 43, 54, 0.2)",
+    backdrop: "rgba(0, 43, 54, 0.3)",
+    heading: "#217d76",
+    accent: "#b58900",
+    "accent-fg": "#002b36",
+    good: "#687800",
+    bad: "#c62421",
+    warn: "#826200",
+    note: "#5f6e00",
+    "frame-a": "#299d94",
+    "frame-b": "#6c71c4",
+    "frame-a-bg": "rgba(42, 161, 152, 0.3)",
+    "frame-b-bg": "rgba(108, 113, 196, 0.3)",
+    "br-fwd": "rgba(101, 123, 131, 0.5)",
+    "br-fwd-head": "rgba(83, 101, 108, 0.7)",
+    "br-back": "rgba(108, 113, 196, 0.6)",
+    "br-back-head": "rgba(104, 109, 195, 0.8)",
+    "sw-last": "#e0b020",
+    "sw-recent": "#5aa5e0",
+    "sw-border": "rgba(0, 43, 54, 0.25)",
+    "chg-last": "rgba(181, 137, 0, 0.4)",
+    "chg-last-fg": "#002b36",
+    "chg-recent": "rgba(38, 139, 210, 0.15)",
+    "mem-frame-a": "rgba(42, 161, 152, 0.12)",
+    "mem-frame-b": "rgba(108, 113, 196, 0.11)",
+    retslot: "#7a8c00",
+    retbad: "#bd2320",
+    "retbad-fg": "#fdf6e3",
+    "syn-addr": "#768888",
+    "syn-bytes": "#768888",
+    "syn-label": "#826200",
+    "syn-mnemonic": "#073642",
+    "syn-flow": "#b44214",
+    "syn-stack": "#585ebc",
+    "syn-compare": "#1e726c",
+    "syn-reg": "#1d6ca2",
+    "syn-imm": "#5f6e00",
+    "syn-abs": "#826200",
+    "syn-num": "#be2a72",
+    "syn-rel": "#b44214",
+    "syn-sym": "#657b83",
+    "syn-str": "#826200",
+    "syn-comment": "#c82522"
+  };
+  var SOLARIZED_DARK = {
+    "page-bg": "#002b36",
+    "page-fg": "#aeb9b9",
+    link: "#93a1a1",
+    "box-bg": "#002b36",
+    "box-gold": "#b58900",
+    "box-teal": "#2aa198",
+    "box-head-fg": "#002b36",
+    insn: "#98a6a6",
+    "insn-label": "#cf9c00",
+    "pc-fg": "#eb8886",
+    "pc-bg": "rgba(220, 50, 47, 0.14)",
+    "pc-bar": "#dc322f",
+    "bp-bg": "rgba(38, 139, 210, 0.2)",
+    "bp-fg": "#eee8d5",
+    "bp-bar": "#268bd2",
+    watch: "#dc322f",
+    "mem-cell-border": "#002b36",
+    "console-bg": "#00212b",
+    "console-fg": "#93a1a1",
+    "io-border": "#1f4f5c",
+    "dialog-bg": "#073642",
+    "dialog-fg": "#93a1a1",
+    "disabled-bg": "#073642",
+    "disabled-fg": "#586e75",
+    "error-fg": "#e56663",
+    "head-btn-hover-fg": "#fdf6e3",
+    panel: "#073642",
+    "panel-fg": "#93a1a1",
+    fg: "#bdc6c6",
+    row: "#96a5a6",
+    "row-cur": "#eee8d5",
+    "cur-row": "rgba(181, 137, 0, 0.2)",
+    dim: "#6c878f",
+    muted: "#677e86",
+    status: "#7b9199",
+    border: "#1f4f5c",
+    rule: "#0d3f4b",
+    btn: "#0d4655",
+    "btn-hover": "#16596a",
+    danger: "#a52523",
+    "danger-fg": "#fdf6e3",
+    "danger-border": "#dc322f",
+    "danger-hover": "#c22c29",
+    slider: "#b58900",
+    input: "#00212b",
+    "input-fg": "#93a1a1",
+    hover: "rgba(147, 161, 161, 0.08)",
+    shadow: "rgba(0, 0, 0, 0.55)",
+    backdrop: "rgba(5, 10, 15, 0.6)",
+    heading: "#2ca9a0",
+    accent: "#b58900",
+    "accent-fg": "#002b36",
+    good: "#8ea300",
+    bad: "#ea8482",
+    warn: "#cc9a00",
+    note: "#97ad00",
+    "frame-a": "#2aa198",
+    "frame-b": "#6c71c4",
+    "frame-a-bg": "rgba(42, 161, 152, 0.45)",
+    "frame-b-bg": "rgba(108, 113, 196, 0.5)",
+    "br-fwd": "rgba(131, 148, 150, 0.5)",
+    "br-fwd-head": "rgba(131, 148, 150, 0.7)",
+    "br-back": "rgba(108, 113, 196, 0.7)",
+    "br-back-head": "rgba(108, 113, 196, 0.9)",
+    "sw-last": "#ffbe00",
+    "sw-recent": "#5096ff",
+    "sw-border": "rgba(255, 255, 255, 0.25)",
+    "chg-last": "rgba(181, 137, 0, 0.5)",
+    "chg-last-fg": "#fdf6e3",
+    "chg-recent": "rgba(38, 139, 210, 0.22)",
+    "mem-frame-a": "rgba(42, 161, 152, 0.16)",
+    "mem-frame-b": "rgba(108, 113, 196, 0.18)",
+    retslot: "#859900",
+    retbad: "#bd2320",
+    "retbad-fg": "#fdf6e3",
+    "syn-addr": "#6d8891",
+    "syn-bytes": "#6d8891",
+    "syn-label": "#cf9c00",
+    "syn-mnemonic": "#98a6a6",
+    "syn-flow": "#ee885e",
+    "syn-stack": "#9b9fd7",
+    "syn-compare": "#2fb5ab",
+    "syn-reg": "#5baae1",
+    "syn-imm": "#97ad00",
+    "syn-abs": "#cf9c00",
+    "syn-num": "#e485b3",
+    "syn-rel": "#ee885e",
+    "syn-sym": "#839496",
+    "syn-str": "#cf9c00",
+    "syn-comment": "#eb8886"
+  };
+  var DRACULA = {
+    "page-bg": "#282a36",
+    "page-fg": "#f8f8f2",
+    link: "#f8f8f2",
+    "box-bg": "#21222c",
+    "box-gold": "#ffb86c",
+    "box-teal": "#bd93f9",
+    "box-head-fg": "#282a36",
+    insn: "#f8f8f2",
+    "insn-label": "#f1fa8c",
+    "pc-fg": "#ff8888",
+    "pc-bg": "rgba(255, 85, 85, 0.18)",
+    "pc-bar": "#ff5555",
+    "bp-bg": "rgba(98, 114, 164, 0.35)",
+    "bp-fg": "#f8f8f2",
+    "bp-bar": "#bd93f9",
+    watch: "#ff5555",
+    "mem-cell-border": "#282a36",
+    "console-bg": "#1e1f29",
+    "console-fg": "#f8f8f2",
+    "io-border": "#44475a",
+    "dialog-bg": "#21222c",
+    "dialog-fg": "#f8f8f2",
+    "disabled-bg": "#21222c",
+    "disabled-fg": "#6272a4",
+    "error-fg": "#ff5555",
+    "head-btn-hover-fg": "#f8f8f2",
+    panel: "#21222c",
+    "panel-fg": "#f8f8f2",
+    fg: "#f8f8f2",
+    row: "#e2e2dc",
+    "row-cur": "#fff",
+    "cur-row": "rgba(68, 71, 90, 0.9)",
+    dim: "#828fb7",
+    muted: "#a4aac8",
+    status: "#a4aac8",
+    border: "#44475a",
+    rule: "#383a4a",
+    btn: "#44475a",
+    "btn-hover": "#565a73",
+    danger: "#a83232",
+    "danger-fg": "#f8f8f2",
+    "danger-border": "#ff5555",
+    "danger-hover": "#c43c3c",
+    slider: "#bd93f9",
+    input: "#1e1f29",
+    "input-fg": "#f8f8f2",
+    hover: "rgba(255, 255, 255, 0.06)",
+    shadow: "rgba(0, 0, 0, 0.55)",
+    backdrop: "rgba(5, 10, 15, 0.6)",
+    heading: "#8be9fd",
+    accent: "#bd93f9",
+    "accent-fg": "#282a36",
+    good: "#50fa7b",
+    bad: "#ff9292",
+    warn: "#f1fa8c",
+    note: "#50fa7b",
+    "frame-a": "#8be9fd",
+    "frame-b": "#ff79c6",
+    "frame-a-bg": "rgba(139, 233, 253, 0.4)",
+    "frame-b-bg": "rgba(255, 121, 198, 0.45)",
+    "br-fwd": "rgba(98, 114, 164, 0.8)",
+    "br-fwd-head": "rgba(98, 114, 164, 1)",
+    "br-back": "rgba(189, 147, 249, 0.7)",
+    "br-back-head": "rgba(189, 147, 249, 0.9)",
+    "sw-last": "#e8f07a",
+    "sw-recent": "#bd93f9",
+    "sw-border": "rgba(255, 255, 255, 0.25)",
+    "chg-last": "rgba(241, 250, 140, 0.45)",
+    "chg-last-fg": "#16171d",
+    "chg-recent": "rgba(189, 147, 249, 0.35)",
+    "mem-frame-a": "rgba(139, 233, 253, 0.18)",
+    "mem-frame-b": "rgba(255, 121, 198, 0.2)",
+    retslot: "#50fa7b",
+    retbad: "#c43c3c",
+    "retbad-fg": "#fff",
+    "syn-addr": "#7a88b2",
+    "syn-bytes": "#8088ac",
+    "syn-label": "#f1fa8c",
+    "syn-mnemonic": "#f8f8f2",
+    "syn-flow": "#ff7cc7",
+    "syn-stack": "#c098f9",
+    "syn-compare": "#8be9fd",
+    "syn-reg": "#9aa5ff",
+    "syn-imm": "#50fa7b",
+    "syn-abs": "#ffb86c",
+    "syn-num": "#ffb86c",
+    "syn-rel": "#ff7cc7",
+    "syn-sym": "#a4aac8",
+    "syn-str": "#f1fa8c",
+    "syn-comment": "#ff8888"
+  };
+  var CONTRAST = {
+    "page-bg": "#000",
+    "page-fg": "#fff",
+    link: "#fff",
+    "box-bg": "#0a0a0a",
+    "box-gold": "#ffb000",
+    "box-teal": "#00e0c0",
+    "box-head-fg": "#000",
+    insn: "#fff",
+    "insn-label": "#ffd700",
+    "pc-fg": "#ff7777",
+    "pc-bg": "rgba(255, 64, 64, 0.3)",
+    "pc-bar": "#ff4040",
+    "bp-bg": "rgba(60, 120, 255, 0.4)",
+    "bp-fg": "#fff",
+    "bp-bar": "#79bfff",
+    watch: "#ff4040",
+    "mem-cell-border": "#000",
+    "console-bg": "#000",
+    "console-fg": "#fff",
+    "io-border": "#8a8a8a",
+    "dialog-bg": "#0a0a0a",
+    "dialog-fg": "#fff",
+    "disabled-bg": "#1e1e1e",
+    "disabled-fg": "#8f8f8f",
+    "error-fg": "#ff5c5c",
+    "head-btn-hover-fg": "#fff",
+    panel: "#0a0a0a",
+    "panel-fg": "#fff",
+    fg: "#fff",
+    row: "#f0f0f0",
+    "row-cur": "#fff",
+    "cur-row": "rgba(255, 176, 0, 0.4)",
+    dim: "#b8b8b8",
+    muted: "#c8c8c8",
+    status: "#c8c8c8",
+    border: "#8a8a8a",
+    rule: "#5a5a5a",
+    btn: "#1e1e1e",
+    "btn-hover": "#383838",
+    danger: "#b00000",
+    "danger-fg": "#fff",
+    "danger-border": "#ff5c5c",
+    "danger-hover": "#d00000",
+    slider: "#ffb000",
+    input: "#000",
+    "input-fg": "#fff",
+    hover: "rgba(255, 255, 255, 0.12)",
+    shadow: "rgba(0, 0, 0, 0.8)",
+    backdrop: "rgba(5, 10, 15, 0.6)",
+    heading: "#00ffd5",
+    accent: "#ffb000",
+    "accent-fg": "#000",
+    good: "#3dff7a",
+    bad: "#ffb0b0",
+    warn: "#ffe14d",
+    note: "#9dff7a",
+    "frame-a": "#00ffd5",
+    "frame-b": "#e38cff",
+    "frame-a-bg": "rgba(0, 220, 190, 0.55)",
+    "frame-b-bg": "rgba(220, 120, 255, 0.55)",
+    "br-fwd": "rgba(200, 200, 200, 0.75)",
+    "br-fwd-head": "#d0d0d0",
+    "br-back": "rgba(227, 140, 255, 0.9)",
+    "br-back-head": "#e38cff",
+    "sw-last": "#ffbe00",
+    "sw-recent": "#5096ff",
+    "sw-border": "rgba(255, 255, 255, 0.6)",
+    "chg-last": "rgba(255, 215, 0, 0.75)",
+    "chg-last-fg": "#000",
+    "chg-recent": "rgba(60, 140, 255, 0.55)",
+    "mem-frame-a": "rgba(0, 220, 190, 0.3)",
+    "mem-frame-b": "rgba(220, 120, 255, 0.32)",
+    retslot: "#3dff7a",
+    retbad: "#d00000",
+    "retbad-fg": "#fff",
+    "syn-addr": "#b8b8b8",
+    "syn-bytes": "#8f8f8f",
+    "syn-label": "#ffd700",
+    "syn-mnemonic": "#ffffff",
+    "syn-flow": "#ffa040",
+    "syn-stack": "#e38cff",
+    "syn-compare": "#00ffd5",
+    "syn-reg": "#79bfff",
+    "syn-imm": "#80ff5c",
+    "syn-abs": "#ffe14d",
+    "syn-num": "#ff9a70",
+    "syn-rel": "#ffa040",
+    "syn-sym": "#d0d0d0",
+    "syn-str": "#ffe14d",
+    "syn-comment": "#ff7676"
+  };
+  var PALETTES = {
+    dark: DARK,
+    light: LIGHT,
+    solarized: SOLARIZED,
+    "solarized-dark": SOLARIZED_DARK,
+    dracula: DRACULA,
+    contrast: CONTRAST
+  };
+
   // src/ui/theme.ts
   var THEMES = ["dark", "light", "solarized", "solarized-dark", "dracula", "contrast"];
   var THEME_LABELS = {
@@ -231,522 +793,66 @@
     dracula: "Dracula",
     contrast: "High contrast"
   };
-  var DARK = {
-    syntax: {
-      addr: "#7f8c99",
-      bytes: "#5d6e7d",
-      label: "#d4b46a",
-      mnemonic: "#e8e8e8",
-      flow: "#ff9e57",
-      stack: "#c792ea",
-      compare: "#5fd7c8",
-      reg: "#82aaff",
-      imm: "#b5e07a",
-      abs: "#ffcb6b",
-      num: "#f78c6c",
-      rel: "#ff9e57",
-      sym: "#9aa7b3",
-      str: "#e5c07b",
-      comment: "#ff6b6b"
-    },
-    hl: {
-      last: "rgba(255, 190, 0, 0.55)",
-      lastFg: "#fff",
-      recent: "rgba(80, 150, 255, 0.35)",
-      frameA: "rgba(0, 185, 160, 0.26)",
-      frameB: "rgba(199, 146, 234, 0.3)",
-      retslot: "#3ddc84",
-      retbad: "rgba(255, 50, 50, 0.75)",
-      retbadFg: "#fff"
-    },
-    vars: {
-      "page-bg": "#1d272f",
-      "page-fg": "#fff",
-      panel: "#1d2630",
-      "panel-fg": "#dde3e8",
-      fg: "#e8e8e8",
-      row: "#ddd",
-      "row-cur": "#fff",
-      dim: "#7f8c99",
-      muted: "#93a1ad",
-      status: "#9aa7b3",
-      border: "#4a5a6a",
-      rule: "#3a4c5a",
-      btn: "#33475b",
-      "btn-hover": "#45617c",
-      input: "#111a22",
-      "input-fg": "#cfd8df",
-      hover: "rgba(255, 255, 255, 0.06)",
-      shadow: "rgba(0, 0, 0, 0.55)",
-      backdrop: "rgba(5, 10, 15, 0.6)",
-      heading: "#5fd7c8",
-      accent: "#e6a01e",
-      "accent-fg": "#1d2630",
-      good: "#3ddc84",
-      bad: "#ff6b6b",
-      warn: "#ffcb6b",
-      note: "#8fbf7f",
-      "pc-bg": "rgba(255, 80, 80, 0.16)",
-      pc: "#ff5050",
-      "cur-row": "rgba(236, 147, 0, 0.28)",
-      "frame-a": "#2fd3bb",
-      "frame-b": "#d3a6f0",
-      "frame-a-bg": "rgba(0, 185, 160, 0.45)",
-      "frame-b-bg": "rgba(199, 146, 234, 0.5)",
-      "br-fwd": "rgba(160, 180, 200, 0.55)",
-      "br-fwd-head": "rgba(160, 180, 200, 0.7)",
-      "br-back": "rgba(199, 146, 234, 0.65)",
-      "br-back-head": "rgba(199, 146, 234, 0.8)",
-      "sw-last": "#ffbe00",
-      "sw-recent": "#5096ff",
-      "sw-border": "rgba(255, 255, 255, 0.25)",
-      gold: "#ec9300",
-      teal: "#00b9a0",
-      "box-head-fg": "#26343e"
-    }
-  };
-  var LIGHT = {
-    syntax: {
-      addr: "#6a737d",
-      bytes: "#9aa3ad",
-      label: "#8a5a00",
-      mnemonic: "#1f2328",
-      flow: "#c24e00",
-      stack: "#8250df",
-      compare: "#0a7a6a",
-      reg: "#0550ae",
-      imm: "#2f7a00",
-      abs: "#9a6700",
-      num: "#b4361a",
-      rel: "#c24e00",
-      sym: "#57606a",
-      str: "#7d5c00",
-      comment: "#cf222e"
-    },
-    hl: {
-      last: "rgba(255, 190, 0, 0.6)",
-      lastFg: "#000",
-      recent: "rgba(80, 150, 255, 0.28)",
-      frameA: "rgba(0, 170, 145, 0.18)",
-      frameB: "rgba(150, 90, 220, 0.16)",
-      retslot: "#1a7f37",
-      retbad: "rgba(220, 30, 30, 0.8)",
-      retbadFg: "#fff"
-    },
-    vars: {
-      "page-bg": "#f6f8fa",
-      "page-fg": "#1f2328",
-      panel: "#ffffff",
-      "panel-fg": "#1f2328",
-      fg: "#1f2328",
-      row: "#24292f",
-      "row-cur": "#000",
-      dim: "#6a737d",
-      muted: "#57606a",
-      status: "#57606a",
-      border: "#c8d1da",
-      rule: "#d8dee4",
-      btn: "#eef1f4",
-      "btn-hover": "#dde3ea",
-      input: "#ffffff",
-      "input-fg": "#1f2328",
-      hover: "rgba(0, 0, 0, 0.05)",
-      shadow: "rgba(0, 0, 0, 0.2)",
-      backdrop: "rgba(30, 40, 50, 0.35)",
-      heading: "#0a7a6a",
-      accent: "#e6a01e",
-      "accent-fg": "#1d2630",
-      good: "#1a7f37",
-      bad: "#cf222e",
-      warn: "#9a6700",
-      note: "#3f7d2b",
-      "pc-bg": "rgba(255, 80, 80, 0.14)",
-      pc: "#d1242f",
-      "cur-row": "rgba(236, 147, 0, 0.25)",
-      "frame-a": "#0a9a85",
-      "frame-b": "#8250df",
-      "frame-a-bg": "rgba(0, 170, 145, 0.3)",
-      "frame-b-bg": "rgba(150, 90, 220, 0.28)",
-      "br-fwd": "rgba(90, 105, 120, 0.5)",
-      "br-fwd-head": "rgba(90, 105, 120, 0.7)",
-      "br-back": "rgba(130, 80, 223, 0.6)",
-      "br-back-head": "rgba(130, 80, 223, 0.8)",
-      "sw-last": "#ffbe00",
-      "sw-recent": "#5096ff",
-      "sw-border": "rgba(0, 0, 0, 0.25)",
-      gold: "#ec9300",
-      teal: "#00b9a0",
-      "box-head-fg": "#1d2630"
-    }
-  };
-  var SOL = {
-    base03: "#002b36",
-    base02: "#073642",
-    base01: "#586e75",
-    base00: "#657b83",
-    base1: "#93a1a1",
-    base2: "#eee8d5",
-    base3: "#fdf6e3",
-    yellow: "#b58900",
-    orange: "#cb4b16",
-    red: "#dc322f",
-    magenta: "#d33682",
-    violet: "#6c71c4",
-    blue: "#268bd2",
-    cyan: "#2aa198",
-    green: "#859900"
-  };
-  var SOLARIZED = {
-    syntax: {
-      addr: SOL.base1,
-      bytes: SOL.base1,
-      label: SOL.yellow,
-      mnemonic: SOL.base02,
-      flow: SOL.orange,
-      stack: SOL.violet,
-      compare: SOL.cyan,
-      reg: SOL.blue,
-      imm: SOL.green,
-      abs: SOL.yellow,
-      num: SOL.magenta,
-      rel: SOL.orange,
-      sym: SOL.base00,
-      str: SOL.yellow,
-      comment: SOL.red
-    },
-    hl: {
-      last: "rgba(181, 137, 0, 0.4)",
-      lastFg: SOL.base03,
-      recent: "rgba(38, 139, 210, 0.22)",
-      frameA: "rgba(42, 161, 152, 0.18)",
-      frameB: "rgba(108, 113, 196, 0.17)",
-      retslot: SOL.green,
-      retbad: "rgba(220, 50, 47, 0.85)",
-      retbadFg: SOL.base3
-    },
-    vars: {
-      "page-bg": SOL.base3,
-      "page-fg": SOL.base01,
-      panel: SOL.base3,
-      "panel-fg": SOL.base01,
-      fg: SOL.base01,
-      row: SOL.base00,
-      "row-cur": SOL.base02,
-      dim: SOL.base1,
-      muted: SOL.base00,
-      status: SOL.base00,
-      border: "#d3cbb7",
-      rule: "#e4ddc8",
-      btn: SOL.base2,
-      "btn-hover": "#e3dcc6",
-      input: "#fffbf0",
-      "input-fg": SOL.base01,
-      hover: "rgba(88, 110, 117, 0.08)",
-      shadow: "rgba(0, 43, 54, 0.2)",
-      backdrop: "rgba(0, 43, 54, 0.3)",
-      heading: SOL.cyan,
-      accent: SOL.yellow,
-      "accent-fg": SOL.base3,
-      good: SOL.green,
-      bad: SOL.red,
-      warn: SOL.yellow,
-      note: SOL.green,
-      "pc-bg": "rgba(220, 50, 47, 0.12)",
-      pc: SOL.red,
-      "cur-row": "rgba(181, 137, 0, 0.22)",
-      "frame-a": SOL.cyan,
-      "frame-b": SOL.violet,
-      "frame-a-bg": "rgba(42, 161, 152, 0.3)",
-      "frame-b-bg": "rgba(108, 113, 196, 0.3)",
-      "br-fwd": "rgba(101, 123, 131, 0.5)",
-      "br-fwd-head": "rgba(101, 123, 131, 0.7)",
-      "br-back": "rgba(108, 113, 196, 0.6)",
-      "br-back-head": "rgba(108, 113, 196, 0.8)",
-      "sw-last": "#e0b020",
-      "sw-recent": "#5aa5e0",
-      "sw-border": "rgba(0, 43, 54, 0.25)",
-      gold: SOL.yellow,
-      teal: SOL.cyan,
-      "box-head-fg": SOL.base02
-    }
-  };
-  var SOLARIZED_DARK = {
-    syntax: { ...SOLARIZED.syntax, addr: SOL.base01, bytes: SOL.base01, mnemonic: SOL.base1, sym: "#839496" },
-    hl: {
-      last: "rgba(181, 137, 0, 0.5)",
-      lastFg: SOL.base3,
-      recent: "rgba(38, 139, 210, 0.35)",
-      frameA: "rgba(42, 161, 152, 0.25)",
-      frameB: "rgba(108, 113, 196, 0.3)",
-      retslot: SOL.green,
-      retbad: "rgba(220, 50, 47, 0.85)",
-      retbadFg: SOL.base3
-    },
-    vars: {
-      ...DARK.vars,
-      "page-bg": SOL.base03,
-      "page-fg": "#839496",
-      panel: SOL.base02,
-      "panel-fg": SOL.base1,
-      fg: SOL.base1,
-      row: "#839496",
-      "row-cur": SOL.base2,
-      dim: SOL.base01,
-      muted: SOL.base00,
-      status: SOL.base00,
-      border: "#1f4f5c",
-      rule: "#0d3f4b",
-      btn: "#0d4655",
-      "btn-hover": "#16596a",
-      input: "#00212b",
-      "input-fg": SOL.base1,
-      hover: "rgba(147, 161, 161, 0.08)",
-      heading: SOL.cyan,
-      accent: SOL.yellow,
-      "accent-fg": SOL.base03,
-      good: SOL.green,
-      bad: SOL.red,
-      warn: SOL.yellow,
-      note: SOL.green,
-      pc: SOL.red,
-      "pc-bg": "rgba(220, 50, 47, 0.18)",
-      "cur-row": "rgba(181, 137, 0, 0.3)",
-      "frame-a": SOL.cyan,
-      "frame-b": SOL.violet,
-      "frame-a-bg": "rgba(42, 161, 152, 0.45)",
-      "frame-b-bg": "rgba(108, 113, 196, 0.5)",
-      "br-fwd": "rgba(131, 148, 150, 0.5)",
-      "br-fwd-head": "rgba(131, 148, 150, 0.7)",
-      "br-back": "rgba(108, 113, 196, 0.7)",
-      "br-back-head": "rgba(108, 113, 196, 0.9)",
-      gold: SOL.yellow,
-      teal: SOL.cyan,
-      "box-head-fg": SOL.base03
-    }
-  };
-  var DRAC = {
-    bg: "#282a36",
-    line: "#44475a",
-    fg: "#f8f8f2",
-    comment: "#6272a4",
-    cyan: "#8be9fd",
-    green: "#50fa7b",
-    orange: "#ffb86c",
-    pink: "#ff79c6",
-    purple: "#bd93f9",
-    red: "#ff5555",
-    yellow: "#f1fa8c"
-  };
-  var DRACULA = {
-    syntax: {
-      addr: DRAC.comment,
-      bytes: "#525a7e",
-      label: DRAC.yellow,
-      mnemonic: DRAC.fg,
-      flow: DRAC.pink,
-      stack: DRAC.purple,
-      compare: DRAC.cyan,
-      reg: "#9aa5ff",
-      imm: DRAC.green,
-      abs: DRAC.orange,
-      num: DRAC.orange,
-      rel: DRAC.pink,
-      sym: "#a4aac8",
-      str: DRAC.yellow,
-      comment: DRAC.red
-    },
-    hl: {
-      last: "rgba(241, 250, 140, 0.45)",
-      lastFg: DRAC.bg,
-      recent: "rgba(189, 147, 249, 0.35)",
-      frameA: "rgba(139, 233, 253, 0.18)",
-      frameB: "rgba(255, 121, 198, 0.2)",
-      retslot: DRAC.green,
-      retbad: "rgba(255, 85, 85, 0.85)",
-      retbadFg: "#fff"
-    },
-    vars: {
-      ...DARK.vars,
-      "page-bg": DRAC.bg,
-      "page-fg": DRAC.fg,
-      panel: "#21222c",
-      "panel-fg": DRAC.fg,
-      fg: DRAC.fg,
-      row: "#e2e2dc",
-      "row-cur": "#fff",
-      dim: DRAC.comment,
-      muted: "#a4aac8",
-      status: "#a4aac8",
-      border: DRAC.line,
-      rule: "#383a4a",
-      btn: DRAC.line,
-      "btn-hover": "#565a73",
-      input: "#1e1f29",
-      "input-fg": DRAC.fg,
-      hover: "rgba(255, 255, 255, 0.06)",
-      heading: DRAC.cyan,
-      accent: DRAC.purple,
-      "accent-fg": DRAC.bg,
-      good: DRAC.green,
-      bad: DRAC.red,
-      warn: DRAC.yellow,
-      note: DRAC.green,
-      pc: DRAC.red,
-      "pc-bg": "rgba(255, 85, 85, 0.18)",
-      "cur-row": "rgba(68, 71, 90, 0.9)",
-      "frame-a": DRAC.cyan,
-      "frame-b": DRAC.pink,
-      "frame-a-bg": "rgba(139, 233, 253, 0.4)",
-      "frame-b-bg": "rgba(255, 121, 198, 0.45)",
-      "br-fwd": "rgba(98, 114, 164, 0.8)",
-      "br-fwd-head": "rgba(98, 114, 164, 1)",
-      "br-back": "rgba(189, 147, 249, 0.7)",
-      "br-back-head": "rgba(189, 147, 249, 0.9)",
-      "sw-last": "#e8f07a",
-      "sw-recent": DRAC.purple,
-      gold: DRAC.orange,
-      teal: DRAC.purple,
-      "box-head-fg": DRAC.bg
-    }
-  };
-  var CONTRAST = {
-    syntax: {
-      addr: "#b8b8b8",
-      bytes: "#8f8f8f",
-      label: "#ffd700",
-      mnemonic: "#ffffff",
-      flow: "#ffa040",
-      stack: "#e38cff",
-      compare: "#00ffd5",
-      reg: "#79bfff",
-      imm: "#80ff5c",
-      abs: "#ffe14d",
-      num: "#ff9a70",
-      rel: "#ffa040",
-      sym: "#d0d0d0",
-      str: "#ffe14d",
-      comment: "#ff5c5c"
-    },
-    hl: {
-      last: "rgba(255, 215, 0, 0.75)",
-      lastFg: "#000",
-      recent: "rgba(60, 140, 255, 0.55)",
-      frameA: "rgba(0, 220, 190, 0.3)",
-      frameB: "rgba(220, 120, 255, 0.32)",
-      retslot: "#3dff7a",
-      retbad: "#ff2020",
-      retbadFg: "#fff"
-    },
-    vars: {
-      ...DARK.vars,
-      "page-bg": "#000",
-      "page-fg": "#fff",
-      panel: "#0a0a0a",
-      "panel-fg": "#fff",
-      fg: "#fff",
-      row: "#f0f0f0",
-      "row-cur": "#fff",
-      dim: "#b8b8b8",
-      muted: "#c8c8c8",
-      status: "#c8c8c8",
-      border: "#8a8a8a",
-      rule: "#5a5a5a",
-      btn: "#1e1e1e",
-      "btn-hover": "#383838",
-      input: "#000",
-      "input-fg": "#fff",
-      hover: "rgba(255, 255, 255, 0.12)",
-      shadow: "rgba(0, 0, 0, 0.8)",
-      heading: "#00ffd5",
-      accent: "#ffb000",
-      "accent-fg": "#000",
-      good: "#3dff7a",
-      bad: "#ff5c5c",
-      warn: "#ffe14d",
-      note: "#9dff7a",
-      pc: "#ff4040",
-      "pc-bg": "rgba(255, 64, 64, 0.3)",
-      "cur-row": "rgba(255, 176, 0, 0.4)",
-      "frame-a": "#00ffd5",
-      "frame-b": "#e38cff",
-      "frame-a-bg": "rgba(0, 220, 190, 0.55)",
-      "frame-b-bg": "rgba(220, 120, 255, 0.55)",
-      "br-fwd": "rgba(200, 200, 200, 0.75)",
-      "br-fwd-head": "#d0d0d0",
-      "br-back": "rgba(227, 140, 255, 0.9)",
-      "br-back-head": "#e38cff",
-      "sw-border": "rgba(255, 255, 255, 0.6)",
-      gold: "#ffb000",
-      teal: "#00e0c0",
-      "box-head-fg": "#000"
-    }
-  };
-  var PALETTES = {
-    dark: DARK,
-    light: LIGHT,
-    solarized: SOLARIZED,
-    "solarized-dark": SOLARIZED_DARK,
-    dracula: DRACULA,
-    contrast: CONTRAST
-  };
   var isTheme = (v) => typeof v === "string" && THEMES.includes(v);
-  var v = (name) => `var(--mc-${name})`;
+  var v = (role) => `var(--mc-${role})`;
   var syn = (k) => `var(--mc-syn-${k})`;
+  var SITE_RULES = [
+    { site: "body", css: ":root body { background: var(--mc-page-bg); color: var(--mc-page-fg); }" },
+    { site: "a", css: ":root a:not(.orange, .oorange, .ggreen) { color: var(--mc-link); }" },
+    { site: "a:visited", css: ":root a:not(.orange, .oorange, .ggreen):visited { color: var(--mc-link); }" },
+    { site: "h3 .highlight", css: ":root h3 .highlight { color: var(--mc-page-fg); }" },
+    { site: "#tutorial", css: ":root #tutorial { color: var(--mc-page-fg); }" },
+    { site: ".insn", css: ":root .insn { color: var(--mc-insn); }" },
+    { site: ".insnlabel", css: ":root .insnlabel { color: var(--mc-insn-label); }" },
+    { site: ".wrongcmd", css: ":root .wrongcmd { color: var(--mc-error-fg); }" },
+    { site: ".gold-box", css: ":root .gold-box { border-color: var(--mc-box-gold); background: var(--mc-box-bg); }" },
+    { site: ".gold-box h2", css: ":root .gold-box h2 { background-color: var(--mc-box-gold); color: var(--mc-box-head-fg); }" },
+    { site: ".teal-box", css: ":root .teal-box { border-color: var(--mc-box-teal); background: var(--mc-box-bg); }" },
+    { site: ".teal-box h2", css: ":root .teal-box h2 { background-color: var(--mc-box-teal); color: var(--mc-box-head-fg); }" },
+    { site: "#memorybox span", css: ":root #memorybox span { border-color: var(--mc-mem-cell-border); }" },
+    { site: "#memorybox div.watchline", css: ":root #memorybox div.watchline { border-bottom-color: var(--mc-watch); }" },
+    { site: "#memorybox span.watchbox", css: ":root #memorybox span.watchbox { border-color: var(--mc-watch); }" },
+    { site: "#memorybox span.pointedat", css: ":root #memorybox span.pointedat { border-color: var(--mc-watch); }" },
+    { site: "div#io_output_box", css: ":root div#io_output_box { border-color: var(--mc-io-border); }" },
+    { site: "div.myalert_inner", css: ":root div.myalert_inner { background: var(--mc-dialog-bg); color: var(--mc-dialog-fg); }" },
+    { site: "textarea", css: ":root textarea { background: var(--mc-console-bg); color: var(--mc-console-fg); }" },
+    {
+      site: ".button:disabled,.button:disabled:hover",
+      css: ":root .button:disabled, :root .button:disabled:hover { background: var(--mc-disabled-bg); color: var(--mc-disabled-fg); }"
+    },
+    { site: "input (browser default)", css: ":root .textentrywrap input, :root input#io_input_box, :root input.textentry { background: var(--mc-console-bg); color: var(--mc-console-fg); }" },
+    {
+      site: 'inline: c.color="red"',
+      css: '#asmbox .insn[style*="red"] { color: var(--mc-pc-fg) !important; background: var(--mc-pc-bg); box-shadow: inset 2px 0 var(--mc-pc-bar); }'
+    },
+    {
+      site: 'inline: c.background="#00a"',
+      css: `#asmbox .insn[style*="background"] { background: var(--mc-bp-bg) !important; color: var(--mc-bp-fg); box-shadow: inset 3px 0 var(--mc-bp-bar); }
+` + '#asmbox .insn[style*="background"][style*="red"] { color: var(--mc-pc-fg) !important; box-shadow: inset 2px 0 var(--mc-pc-bar), inset 5px 0 var(--mc-bp-bar); }'
+    }
+  ];
   var scope = (t) => t === "dark" ? ":root" : `html.mcplus-theme-${t}`;
   function varsCss(t) {
     const p = PALETTES[t];
-    const decl = [
-      ...Object.entries(p.vars).map(([k, c]) => `--mc-${k}: ${c};`),
-      ...Object.entries(p.syntax).map(([k, c]) => `--mc-syn-${k}: ${c};`),
-      `--mcplus-last: ${p.hl.last};`,
-      `--mcplus-last-fg: ${p.hl.lastFg};`,
-      `--mcplus-recent: ${p.hl.recent};`
-    ];
-    return `${scope(t)} { ${decl.join(" ")} }`;
+    return `${scope(t)} { ${Object.entries(p).map(([k, c]) => `--mc-${k}: ${c};`).join(" ")} }`;
   }
   function highlightCss(t) {
     const p = PALETTES[t];
     const s = t === "dark" ? "" : `html.mcplus-theme-${t} `;
     const rule = (name, body) => `${s}::highlight(${name}) { ${body} }`;
+    const synRoles = Object.keys(p).filter((r) => r.startsWith("syn-"));
     return [
-      ...Object.entries(p.syntax).map(([k, c]) => rule(`mc-${k}`, `color: ${c};`)),
-      rule("mc-mem-last", `background-color: ${p.hl.last}; color: ${p.hl.lastFg};`),
-      rule("mc-mem-recent", `background-color: ${p.hl.recent};`),
-      rule("mc-frame-a", `background-color: ${p.hl.frameA};`),
-      rule("mc-frame-b", `background-color: ${p.hl.frameB};`),
-      rule("mc-retslot", `color: ${p.hl.retslot}; text-decoration: underline 1px ${p.hl.retslot};`),
-      rule("mc-retbad", `background-color: ${p.hl.retbad}; color: ${p.hl.retbadFg};`)
+      ...synRoles.map((r) => rule(`mc-${r.slice(4)}`, `color: ${p[r]};`)),
+      rule("mc-mem-last", `background-color: ${p["chg-last"]}; color: ${p["chg-last-fg"]};`),
+      rule("mc-mem-recent", `background-color: ${p["chg-recent"]};`),
+      rule("mc-frame-a", `background-color: ${p["mem-frame-a"]};`),
+      rule("mc-frame-b", `background-color: ${p["mem-frame-b"]};`),
+      rule("mc-retslot", `color: ${p.retslot}; text-decoration: underline 1px ${p.retslot};`),
+      rule("mc-retbad", `background-color: ${p.retbad}; color: ${p["retbad-fg"]};`)
     ].join(`
 `);
   }
-  var SITE_OVERRIDES = (t) => {
-    const s = `html.mcplus-theme-${t}`;
-    return `
-${s}, ${s} body { background: var(--mc-page-bg); color: var(--mc-page-fg); }
-${s} a, ${s} a:visited, ${s} #tutorial { color: var(--mc-page-fg); }
-${s} .insn { color: var(--mc-fg); }
-${s} .insnlabel { color: var(--mc-syn-label); }
-${s} #memorybox span { border-color: var(--mc-page-bg); }
-${s} .gold-box { border-color: var(--mc-gold); }
-${s} .gold-box h2 { background-color: var(--mc-gold); color: var(--mc-box-head-fg); }
-${s} .teal-box { border-color: var(--mc-teal); }
-${s} .teal-box h2 { background-color: var(--mc-teal); color: var(--mc-box-head-fg); }
-${s} .gold-box, ${s} .teal-box { background: var(--mc-panel); }
-${s} div.myalert_inner { background: var(--mc-panel); color: var(--mc-panel-fg); box-shadow: 0 10px 40px var(--mc-shadow); }
-${s} div#io_output_box { border-color: var(--mc-border); }
-${s} table td, ${s} table th { border-color: var(--mc-border); }
-${s} .page_header { border-bottom-color: var(--mc-border); }
-${s} h3 .highlight { color: var(--mc-fg); }
-${s} .textentrywrap input, ${s} .textentrywrap textarea, ${s} #ioresponses input, ${s} input[type=text], ${s} textarea {
-  background: var(--mc-input); color: var(--mc-input-fg); border: 1px solid var(--mc-border); }
-${s} .button:disabled, ${s} .button:disabled:hover { background: var(--mc-btn); color: var(--mc-dim); }
-`;
-  };
-  var THEME_CSS = [
-    ...THEMES.map(varsCss),
-    ...THEMES.map(highlightCss),
-    ...THEMES.filter((t) => t !== "dark").map(SITE_OVERRIDES)
-  ].join(`
+  var THEME_CSS = [...THEMES.map(varsCss), ...THEMES.map(highlightCss), ...SITE_RULES.map((r) => r.css)].join(`
 `);
   function applyTheme(t) {
     if (!document.documentElement) {
@@ -1648,8 +1754,8 @@ html.mcplus-nostack .mcplus-callstack { display: none !important; }
   padding: 2px 10px; font: 12px/18px sans-serif; cursor: pointer; margin-right: 6px; }
 .mcplus-settings button:hover, .mcplus-settings button:focus-visible { background: var(--mc-btn-hover); }
 .mcplus-settings button.mcplus-x { background: none; border: none; color: var(--mc-accent-fg); font-size: 16px; }
-.mcplus-settings button.danger { background: #7a2323; border-color: #a33; white-space: nowrap; flex: none; }
-.mcplus-settings button.danger:hover { background: #9b2c2c; }
+.mcplus-settings button.danger { background: var(--mc-danger); color: var(--mc-danger-fg); border-color: var(--mc-danger-border); white-space: nowrap; flex: none; }
+.mcplus-settings button.danger:hover { background: var(--mc-danger-hover); }
 .mcplus-check { display: flex; gap: 8px; align-items: flex-start; margin: 5px 0; cursor: pointer; }
 .mcplus-check input { margin-top: 3px; }
 .mcplus-check span { display: flex; flex-direction: column; }
@@ -1660,9 +1766,6 @@ html.mcplus-nostack .mcplus-callstack { display: none !important; }
 .mcplus-danger { margin-top: 14px !important; padding-top: 10px; border-top: 1px solid var(--mc-rule); display: flex; gap: 8px; align-items: center; }
 .mcplus-settings-msg { min-height: 1.4em; margin-top: 8px; color: var(--mc-good); }
 .mcplus-settings-msg.bad { color: var(--mc-bad); }
-
-/* current instruction in the listing (the site marks it with inline red) */
-#asmbox .insn[style*="red"] { background: var(--mc-pc-bg); box-shadow: inset 2px 0 var(--mc-pc); }
 
 /* frame brackets beside the memory dump */
 :has(> #memorybox) { position: relative; }
@@ -1697,7 +1800,7 @@ html:not(.mcplus-nostack) #memorybox .watchbox, html:not(.mcplus-nostack) #memor
 .mcplus-controls button { background: var(--mc-btn); color: var(--mc-fg); border: 1px solid var(--mc-border); border-radius: 3px;
   font: 12px monospace; padding: 1px 7px; cursor: pointer; }
 .mcplus-controls button:disabled { opacity: 0.4; cursor: default; }
-.mcplus-controls input[type=range] { flex: 1; min-width: 60px; accent-color: rgb(236, 147, 0); }
+.mcplus-controls input[type=range] { flex: 1; min-width: 60px; accent-color: var(--mc-slider); }
 .mcplus-pos { color: var(--mc-row); white-space: nowrap; min-width: 9ch; text-align: right; }
 .mcplus-status { padding: 0 8px; color: var(--mc-status); min-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mcplus-status.warn { color: var(--mc-warn); }
@@ -1721,7 +1824,7 @@ html:not(.mcplus-nostack) #memorybox .watchbox, html:not(.mcplus-nostack) #memor
 .mcplus-frame-ret { color: var(--mc-dim); padding-left: calc(3ch + 13px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mcplus-frame-ret.bad { color: var(--mc-bad); font-weight: bold; }
 .mcplus-frame-regs { padding: 2px 8px 6px; color: var(--mc-syn-reg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid var(--mc-rule); min-height: 18px; }
-.mcplus-layout-toggle { background: rgba(0,0,0,.2); color: #26343e; border: 1px solid rgba(0,0,0,.35); border-radius: 3px;
+.mcplus-layout-toggle { background: rgba(0,0,0,.2); color: var(--mc-box-head-fg); border: 1px solid rgba(0,0,0,.35); border-radius: 3px;
   font: bold 11px monospace; padding: 0 6px; cursor: pointer; margin-left: 8px; }
 .mcplus-row .bad { color: var(--mc-bad); font-weight: bold; }
 /* colour keys on box headers */
@@ -1733,7 +1836,7 @@ h2 > span:has(> .mcplus-key) { display: inline-flex; align-items: center; }
 .mcplus-key-label { opacity: .85; }
 .mcplus-key-btn { margin: 0 4px 0 6px; width: 17px; height: 17px; padding: 0; border-radius: 50%; cursor: help;
   border: 1px solid rgba(0,0,0,.4); background: rgba(0,0,0,.18); color: inherit; font: bold 11px/15px sans-serif; text-align: center; }
-.mcplus-key-btn:hover, .mcplus-key-btn[aria-expanded="true"] { background: rgba(0,0,0,.4); color: #fff; }
+.mcplus-key-btn:hover, .mcplus-key-btn[aria-expanded="true"] { background: rgba(0,0,0,.4); color: var(--mc-head-btn-hover-fg); }
 .mcplus-pop { position: fixed; z-index: 10002; max-width: 380px; padding: 10px 12px; background: var(--mc-panel); color: var(--mc-panel-fg);
   border: 1px solid var(--mc-border); border-radius: 5px; box-shadow: 0 6px 24px var(--mc-shadow); font: 12px/1.4 sans-serif; }
 .mcplus-pop-title { display: block; margin-bottom: 6px; color: var(--mc-heading); text-transform: uppercase; font-size: 11px; letter-spacing: .06em; }
@@ -1839,10 +1942,10 @@ h2 > span:has(> .mcplus-key) { display: inline-flex; align-items: center; }
     const sel = (s) => [...s].map((i) => `#registers #${regId(i)}`).join(", ");
     let css = "";
     if (recentRegs.size)
-      css += `${sel(recentRegs)} { background: var(--mcplus-recent); border-radius: 2px; }
+      css += `${sel(recentRegs)} { background: var(--mc-chg-recent); border-radius: 2px; }
 `;
     if (lastRegs.size)
-      css += `${sel(lastRegs)} { background: var(--mcplus-last); border-radius: 2px; color: var(--mcplus-last-fg); }
+      css += `${sel(lastRegs)} { background: var(--mc-chg-last); border-radius: 2px; color: var(--mc-chg-last-fg); }
 `;
     regStyle(css);
     const prev = h.cursor > 0 ? h.entries[h.cursor - 1] : undefined;
@@ -2747,9 +2850,9 @@ The site's own level progress is not touched.`))
   var text = (t, style) => ({ kind: "text", text: t, style });
   var line = (color, dash = false, width = 1.6) => ({ kind: "line", color, dash, width });
   var changeItems = (s) => [
-    { sw: box("var(--mcplus-last)"), label: "Changed by the last step" },
+    { sw: box(v("chg-last")), label: "Changed by the last step" },
     {
-      sw: box("var(--mcplus-recent)"),
+      sw: box(v("chg-recent")),
       label: s.recentSteps ? `Changed in the ${s.recentSteps} step${s.recentSteps > 1 ? "s" : ""} before that` : "(earlier steps not highlighted: see Settings)"
     }
   ];
@@ -2776,11 +2879,11 @@ The site's own level progress is not touched.`))
         if (s.changes)
           items.push(...changeItems(s));
         if (s.callStack) {
-          items.push({ sw: box(v("frame-a-bg")), label: "A stack frame's bytes" }, { sw: box(v("frame-b-bg")), label: "The next frame's bytes (frames alternate tints)" }, { sw: text("[ #1", `color:${v("frame-b")};font-weight:bold`), label: "Frame extent, numbered like the Call Stack (hover for its name)" }, { sw: text("5c45", `color:${v("good")};text-decoration:underline 1px ${v("good")}`), label: "Saved return address of a frame" }, { sw: text("4141", `background:${v("bad")};color:#fff`), label: "Return address overwritten (overflow!)" });
+          items.push({ sw: box(v("frame-a-bg")), label: "A stack frame's bytes" }, { sw: box(v("frame-b-bg")), label: "The next frame's bytes (frames alternate tints)" }, { sw: text("[ #1", `color:${v("frame-b")};font-weight:bold`), label: "Frame extent, numbered like the Call Stack (hover for its name)" }, { sw: text("5c45", `color:${v("good")};text-decoration:underline 1px ${v("good")}`), label: "Saved return address of a frame" }, { sw: text("4141", `background:${v("retbad")};color:${v("retbad-fg")}`), label: "Return address overwritten (overflow!)" });
         }
         if (!items.length)
           return null;
-        items.push({ sw: text("sp", `border:1px dashed red;color:${v("row")};padding:0 3px`), label: "Where a tracked register points (the site's track command)" });
+        items.push({ sw: text("sp", `border:1px dashed ${v("watch")};color:${v("row")};padding:0 3px`), label: "Where a tracked register points (the site's track command)" });
         return {
           inline: s.changes ? changeInline : [],
           items,
@@ -2792,8 +2895,8 @@ The site's own level progress is not touched.`))
       }
       case "disassembly": {
         const items = [
-          { sw: text("4400: mov", `color:${v("pc")};font-weight:bold;background:${v("pc-bg")};box-shadow:inset 2px 0 ${v("pc")};padding-left:3px`), label: "Current instruction (pc)" },
-          { sw: text("4558: call", "background:#00a;color:#fff;font-weight:bold"), label: "Breakpoint (click a row, or: break 4558)" }
+          { sw: text("4400: mov", `color:${v("pc-fg")};font-weight:bold;background:${v("pc-bg")};box-shadow:inset 2px 0 ${v("pc-bar")};padding-left:3px`), label: "Current instruction (pc)" },
+          { sw: text("4558: call", `background:${v("bp-bg")};color:${v("bp-fg")};font-weight:bold;box-shadow:inset 3px 0 ${v("bp-bar")};padding-left:4px`), label: "Breakpoint (click a row, or: break 4558)" }
         ];
         if (s.arrows) {
           items.push({ sw: line(v("br-fwd-head")), label: "Jump forward" }, { sw: line(v("br-back-head")), label: "Jump backward (a loop)" }, { sw: line(v("good"), false, 2.2), label: "Jump at pc: will be taken (flags in sr)" }, { sw: line(v("bad"), true), label: "Jump at pc: won't be taken" });
@@ -3164,7 +3267,7 @@ The site's own level progress is not touched.`))
   }
 
   // src/main.ts
-  var VERSION = "0.6.0";
+  var VERSION = "0.6.1";
   var session = null;
   var guard = null;
   var hooks = installHooks(window, [...API_NAMES], {

@@ -74,3 +74,12 @@ To develop against the dev server: run `bun run dev`, open the localhost URL abo
 
 The browser tests accept the site's license prompt (educational use) on the repo owner's behalf.
 The site's content is © NCC Group; the local copy is only for testing and is not redistributed.
+
+### Themes
+
+`src/ui/theme.ts` lists every colour role: our own panels and syntax colours, and every colour the site
+sets in its stylesheet or inline (`SITE_RULES`; ones left alone on purpose are in `SITE_KEPT`).
+`src/ui/palettes.ts` gives each theme a value for every role; TypeScript rejects a theme with one missing.
+`bun test` checks that no colour is used outside these files, that every colour rule in the local copy
+of the site is covered, and that text in every theme meets contrast minimums on each background it
+can appear on. `bun scripts/tune-theme.ts` suggests the nearest passing colour for any that fail.

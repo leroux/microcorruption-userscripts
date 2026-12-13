@@ -31,9 +31,9 @@ const text = (t: string, style: string): Swatch => ({ kind: "text", text: t, sty
 const line = (color: string, dash = false, width = 1.6): Swatch => ({ kind: "line", color, dash, width });
 
 const changeItems = (s: Settings): Item[] => [
-  { sw: box("var(--mcplus-last)"), label: "Changed by the last step" },
+  { sw: box(v("chg-last")), label: "Changed by the last step" },
   {
-    sw: box("var(--mcplus-recent)"),
+    sw: box(v("chg-recent")),
     label: s.recentSteps ? `Changed in the ${s.recentSteps} step${s.recentSteps > 1 ? "s" : ""} before that` : "(earlier steps not highlighted: see Settings)",
   },
 ];
@@ -65,11 +65,11 @@ export function legendFor(which: string, s: Settings): Legend | null {
           { sw: box(v("frame-b-bg")), label: "The next frame's bytes (frames alternate tints)" },
           { sw: text("[ #1", `color:${v("frame-b")};font-weight:bold`), label: "Frame extent, numbered like the Call Stack (hover for its name)" },
           { sw: text("5c45", `color:${v("good")};text-decoration:underline 1px ${v("good")}`), label: "Saved return address of a frame" },
-          { sw: text("4141", `background:${v("bad")};color:#fff`), label: "Return address overwritten (overflow!)" },
+          { sw: text("4141", `background:${v("retbad")};color:${v("retbad-fg")}`), label: "Return address overwritten (overflow!)" },
         );
       }
       if (!items.length) return null;
-      items.push({ sw: text("sp", `border:1px dashed red;color:${v("row")};padding:0 3px`), label: "Where a tracked register points (the site's track command)" });
+      items.push({ sw: text("sp", `border:1px dashed ${v("watch")};color:${v("row")};padding:0 3px`), label: "Where a tracked register points (the site's track command)" });
       return {
         inline: s.changes ? changeInline : [],
         items,
@@ -81,8 +81,8 @@ export function legendFor(which: string, s: Settings): Legend | null {
     }
     case "disassembly": {
       const items: Item[] = [
-        { sw: text("4400: mov", `color:${v("pc")};font-weight:bold;background:${v("pc-bg")};box-shadow:inset 2px 0 ${v("pc")};padding-left:3px`), label: "Current instruction (pc)" },
-        { sw: text("4558: call", "background:#00a;color:#fff;font-weight:bold"), label: "Breakpoint (click a row, or: break 4558)" },
+        { sw: text("4400: mov", `color:${v("pc-fg")};font-weight:bold;background:${v("pc-bg")};box-shadow:inset 2px 0 ${v("pc-bar")};padding-left:3px`), label: "Current instruction (pc)" },
+        { sw: text("4558: call", `background:${v("bp-bg")};color:${v("bp-fg")};font-weight:bold;box-shadow:inset 3px 0 ${v("bp-bar")};padding-left:4px`), label: "Breakpoint (click a row, or: break 4558)" },
       ];
       if (s.arrows) {
         items.push(

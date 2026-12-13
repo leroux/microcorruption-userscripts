@@ -203,6 +203,10 @@ check("3-column layout fits without page scrolling", fit.grid === "grid" && fit.
   await page.locator(".mcplus-check", { hasText: "Dracula" }).locator("input").check();
   await page.waitForTimeout(200);
   check("Dracula recolours the page", (await bg()) === "rgb(40, 42, 54)", await bg());
+  await page.evaluate(() => (window as any).mcplus.settings.set({ theme: "light" }));
+  await d.cmd("break 4438", 400);
+  const bpBg = await page.evaluate(() => getComputedStyle(document.getElementById("insn4438")!).backgroundColor);
+  check("Light replaces the site's dark-blue breakpoint row", bpBg === "rgb(214, 228, 255)", bpBg);
   await page.evaluate(() => localStorage.setItem("mcplus.notes.Test", JSON.stringify({ comments: { "4400": "x" } })));
   await page.locator(".mcplus-settings button", { hasText: "Clear all Microcorruption+ data" }).click();
   await page.waitForTimeout(400);

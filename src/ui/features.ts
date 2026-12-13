@@ -89,8 +89,8 @@ export function refreshChanges(session: Session, recentCount = 3, regNote: (i: n
   const recentRegs = new Set(recent.flatMap((e) => e.changedRegs).filter((i) => i !== 0 && !lastRegs.has(i)));
   const sel = (s: Set<number>) => [...s].map((i) => `#registers #${regId(i)}`).join(", ");
   let css = "";
-  if (recentRegs.size) css += `${sel(recentRegs)} { background: var(--mcplus-recent); border-radius: 2px; }\n`;
-  if (lastRegs.size) css += `${sel(lastRegs)} { background: var(--mcplus-last); border-radius: 2px; color: var(--mcplus-last-fg); }\n`;
+  if (recentRegs.size) css += `${sel(recentRegs)} { background: var(--mc-chg-recent); border-radius: 2px; }\n`;
+  if (lastRegs.size) css += `${sel(lastRegs)} { background: var(--mc-chg-last); border-radius: 2px; color: var(--mc-chg-last-fg); }\n`;
   regStyle(css);
 
   // register tooltips: previous value and when it last changed
