@@ -7,7 +7,7 @@ import { CallStackBox, ListingReader, currentFrames, describeStackAddr, refreshF
 import { installLineCopy } from "./ui/copy";
 import { InputGuard } from "./ui/input-guard";
 import { onPageChange } from "./ui/dom";
-import { LAYOUT_CSS, installLayout, updateTop } from "./ui/layout";
+import { LAYOUT_CSS, installLayout, measureNeeds, updateColumns, updateTop } from "./ui/layout";
 import { refreshArrows, refreshChanges, refreshSyntax } from "./ui/features";
 import { applyComments, installNotesUi } from "./ui/notes-ui";
 import { SettingsDialog } from "./ui/settings-ui";
@@ -83,6 +83,8 @@ function notesHere(): Notes {
 (window as any).mcplus.notes = notesHere;
 (window as any).mcplus.settings = settings;
 (window as any).mcplus.version = VERSION;
+/** Width each box needs for its text to fit (decides 2 columns vs 1). */
+(window as any).mcplus.layoutNeeds = measureNeeds;
 
 function start() {
   injectStyles(LAYOUT_CSS);
@@ -136,6 +138,7 @@ function start() {
     refreshFrameMemory(views);
     refreshArrows(s, cfg.arrows);
     if (cfg.callStack) stack.render(views);
+    updateColumns(); // text widths may have changed
     refreshLegends(cfg);
   });
   s.history.subscribe(refresh);

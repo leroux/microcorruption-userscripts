@@ -136,7 +136,7 @@ const fit = await page.evaluate(() => ({
   scroll: document.documentElement.scrollHeight - window.innerHeight,
   grid: getComputedStyle(document.querySelector("#main_content > .wrap")!).display,
 }));
-check("3-column layout fits without page scrolling", fit.grid === "grid" && fit.scroll <= 2, fit);
+check("fitted layout needs no page scrolling", fit.grid === "grid" && fit.scroll <= 2, fit);
 
 // ---- comments
 {
@@ -222,27 +222,31 @@ check("3-column layout fits without page scrolling", fit.grid === "grid" && fit.
   check("Escape closes it", (await page.locator(".mcplus-settings").count()) === 0);
 }
 
-// ---- layout follows the window's width
+// ---- layout uses the most columns that fit all the text
 {
   const layout = () =>
     page.evaluate(() => ({
       label: document.querySelector(".mcplus-layout-toggle")?.textContent ?? "",
       asm: document.getElementById("asmboxwrap")!.getBoundingClientRect(),
       mem: document.querySelector(".gold-box:has(#memorybox)")!.getBoundingClientRect(),
-      wide: document.documentElement.scrollWidth > innerWidth,
+      cut: [...document.querySelectorAll("#asmbox, #memorybox, #registers, #memorywatch, .replresponsesouter")]
+        .filter((e) => e.scrollWidth > e.clientWidth)
+        .map((e) => e.id || e.className),
     }));
   const size = page.viewportSize()!;
-  await page.setViewportSize({ width: 960, height: 1000 });
-  await page.waitForTimeout(300);
-  let l = await layout();
-  check("960px wide: 2 columns, memory beside the disassembly", l.label.includes("2 col") && l.mem.left > l.asm.right && !l.wide, l);
-  await page.setViewportSize({ width: 700, height: 1000 });
-  await page.waitForTimeout(300);
-  l = await layout();
-  check("700px wide: 1 column, memory below a fixed-height disassembly", l.label.includes("1 col") && l.mem.top > l.asm.bottom && l.asm.height < 700 && !l.wide, l);
+  const at = async (width: number) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.waitForTimeout(300);
+    return layout();
+  };
+  let l = await at(1750);
+  check("1750px: 3 columns, no text cut off", l.label.includes("3 col") && l.cut.length === 0, l);
+  l = await at(1400);
+  check("1400px: 2 columns, memory beside the disassembly, no text cut off", l.label.includes("2 col") && l.mem.left > l.asm.right && l.cut.length === 0, l);
+  l = await at(960);
+  check("960px: 1 column, memory below a fixed-height disassembly", l.label.includes("1 col") && l.mem.top > l.asm.bottom && l.asm.height < 700, l);
   await page.setViewportSize(size);
   await page.waitForTimeout(300);
-  check("back to 3 columns", (await layout()).label.includes("3 col"));
 }
 
 check("no page errors", d.errors.length === 0, d.errors);
