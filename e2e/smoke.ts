@@ -5,7 +5,7 @@
  *   bun run build && bun e2e/smoke.ts          against the local mirror (bun e2e/fixture.ts first)
  *   bun run build && bun e2e/smoke.ts --live   against microcorruption.com
  */
-import { openDebugger } from "./harness";
+import { openDebugger, raceStep } from "./harness";
 
 const live = process.argv.includes("--live");
 let failures = 0;
@@ -68,6 +68,15 @@ await d.cmd("back 4", 400);
 await d.cmd("s", 400);
 const br = await d.mc<any>(`({ n: m.history.length, atLatest: m.history.atLatest })`);
 check("stepping after rewinding drops the old future", br.n === 4 && br.atLatest, br);
+
+// ---- a step that lands between the site's last poll and React's re-render
+await d.cmd("reset", 400);
+await d.cmd("s", 400);
+await raceStep(page);
+await page.waitForTimeout(1000);
+const raced = await d.mc<any>(`({ pc: m.emu.regs(m.session.cpu)[0], n: m.history.length })`);
+check("both racing steps ran", raced.n === 4, raced);
+check("the page still shows the CPU's pc after racing steps", (await domPc()).includes(raced.pc.toString(16)), { raced, dom: await domPc() });
 
 // ---- input + console output restore
 await d.cmd("reset", 400);

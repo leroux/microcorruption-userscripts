@@ -77,3 +77,28 @@ export async function openDebugger(opts: { live?: boolean; level?: string } = {}
     },
   };
 }
+
+/**
+ * Repeat the last console command (Enter on an empty line), then repeat it
+ * again right after the site's poll sees the CPU stopped, before React
+ * re-renders. On the unmodified site this freezes the display.
+ */
+export async function raceStep(page: Page) {
+  await page.evaluate(() => {
+    const enter = () =>
+      document.getElementById("textentry")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true } as KeyboardEventInit));
+    const w = window as any;
+    const original = w.setInterval;
+    w.setInterval = (fn: () => void, ms: number, ...rest: unknown[]) => {
+      if (ms !== 100) return original(fn, ms, ...rest);
+      w.setInterval = original; // only the first polling loop
+      let raced = false;
+      return original(() => {
+        fn();
+        if (!raced) enter();
+        raced = true;
+      }, ms);
+    };
+    enter();
+  });
+}

@@ -42,6 +42,8 @@ names at `document-start` and wraps each function as the WASM runtime defines it
   appears) and keeps a transcript so the console can be restored on rewind.
 - If the CPU waits for input but the site's input box isn't open (and you didn't dismiss it),
   the script asks the site to show it and logs a `[mc+]` warning (`src/ui/input-guard.ts`).
+- The site can stop refreshing the registers and memory if a command arrives just as its polling
+  stops; the script notices the missing poll and restarts polling (`src/ui/poll-guard.ts`).
 - Rewind = `reset` + `stepn` to the recorded cycle counts (+ pc, since some instructions take
   no cycles), re-sending input and edits at the right points (`src/replay.ts`). The page is
   then redrawn through its own React callbacks (`src/ui/react.ts`).

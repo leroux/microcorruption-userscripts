@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Microcorruption+
 // @namespace    https://github.com/leroux/microcorruption-userscripts
-// @version      0.7.1
+// @version      0.7.2
 // @description  Debugger upgrades for microcorruption.com: execution history / time travel, change highlighting, and more.
 // @match        https://microcorruption.com/*
 // @run-at       document-start
@@ -15,10 +15,10 @@
     // Two installed copies (say, one from GitHub and one from the dev server)
     // would hook the emulator twice and fight; the first one to run wins.
     if (window.__mcplusLoaded) {
-      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.7.1" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
+      console.warn("[mc+] another copy (" + window.__mcplusLoaded + ") is already running; this one (0.7.2" + ("" ? ", " + "" : "") + ") is disabled. Keep only one Microcorruption+ enabled in your userscript manager.");
       return;
     }
-    window.__mcplusLoaded = "0.7.1" + ("" ? ", " + "" : "");
+    window.__mcplusLoaded = "0.7.2" + ("" ? ", " + "" : "");
 (() => {
 
   // src/emu.ts
@@ -3367,6 +3367,53 @@ The site's own level progress is not touched.`))
     }, true);
   }
 
+  // src/ui/poll-guard.ts
+  var CHECK_MS2 = 250;
+  var RESTART_MS = 30;
+  var MAX_RESTARTS = 5;
+
+  class PollGuard {
+    setPolling;
+    checkMs;
+    restartMs;
+    timer = null;
+    restarts = 0;
+    lastCall = "";
+    constructor(setPolling, checkMs = CHECK_MS2, restartMs = RESTART_MS) {
+      this.setPolling = setPolling;
+      this.checkMs = checkMs;
+      this.restartMs = restartMs;
+    }
+    onCall(name) {
+      const polled = name === "msp430_renderable_memory" && this.lastCall === "msp430_snapshot_all";
+      this.lastCall = name;
+      if (polled)
+        this.disarm();
+      else if (name in MUTATING)
+        this.expectPoll();
+    }
+    expectPoll() {
+      this.timer ??= setTimeout(() => this.restart(), this.checkMs);
+    }
+    disarm() {
+      if (this.timer !== null)
+        clearTimeout(this.timer);
+      this.timer = null;
+      this.restarts = 0;
+    }
+    restart() {
+      if (++this.restarts > MAX_RESTARTS || !this.setPolling(false)) {
+        this.disarm();
+        return;
+      }
+      this.timer = setTimeout(() => {
+        this.setPolling(true);
+        this.timer = null;
+        this.expectPoll();
+      }, this.restartMs);
+    }
+  }
+
   // src/ui/react.ts
   function findProps(el, want) {
     if (!el)
@@ -3382,6 +3429,7 @@ The site's own level progress is not touched.`))
   }
 
   class ReactBridge {
+    onRefresh = () => {};
     props() {
       return findProps(document.querySelector(".textentrywrap"), ["reset", "setCpuDisplayUpdate"]);
     }
@@ -3396,7 +3444,10 @@ The site's own level progress is not touched.`))
       return true;
     }
     refresh() {
-      return this.setPolling(true);
+      const ok = this.setPolling(true);
+      if (ok)
+        this.onRefresh();
+      return ok;
     }
     setPolling(on) {
       const p = this.props();
@@ -3416,14 +3467,16 @@ The site's own level progress is not touched.`))
   }
 
   // src/main.ts
-  var VERSION = "0.7.1";
+  var VERSION = "0.7.2";
   var session = null;
   var guard = null;
+  var pollGuard = null;
   var hooks = installHooks(window, [...API_NAMES], {
     transform: (name, _args, result) => name === "msp430_snapshot_all" && session ? session.transformSnapshot(result) : result,
     after: (name, args, result) => {
       session?.onCall(name, args, result);
       guard?.onCall(name);
+      pollGuard?.onCall(name);
     },
     onReady: () => console.info("[mc+] emulator API hooked")
   });
@@ -3431,6 +3484,8 @@ The site's own level progress is not touched.`))
   session = new Session(new Emu(hooks.raw), bridge);
   var s = session;
   guard = new InputGuard(s, bridge);
+  pollGuard = new PollGuard((on) => bridge.setPolling(on));
+  bridge.onRefresh = () => pollGuard?.expectPoll();
   window.mcplus = {
     session: s,
     history: s.history,

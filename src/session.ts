@@ -4,7 +4,7 @@ import { History } from "./history";
 import { replay, type Action, type Machine, type Waypoint } from "./replay";
 
 /** Calls that change CPU state, and the history label for each. */
-const MUTATING: Record<string, string> = {
+export const MUTATING: Record<string, string> = {
   msp430_step: "step",
   msp430_step_over: "step over",
   msp430_step_out: "step out",

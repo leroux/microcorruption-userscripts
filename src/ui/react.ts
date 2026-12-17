@@ -18,6 +18,9 @@ function findProps(el: Element | null, want: string[]): Record<string, any> | nu
 }
 
 export class ReactBridge implements PageUi {
+  /** Called when we ask the page to redraw (see PollGuard). */
+  onRefresh: () => void = () => {};
+
   private props() {
     return findProps(document.querySelector(".textentrywrap"), ["reset", "setCpuDisplayUpdate"]);
   }
@@ -34,7 +37,9 @@ export class ReactBridge implements PageUi {
   }
 
   refresh(): boolean {
-    return this.setPolling(true);
+    const ok = this.setPolling(true);
+    if (ok) this.onRefresh();
+    return ok;
   }
 
   /** Turn the page's emulator polling loop on or off. */

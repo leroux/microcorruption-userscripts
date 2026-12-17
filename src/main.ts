@@ -14,6 +14,7 @@ import { SettingsDialog } from "./ui/settings-ui";
 import { refreshLegends } from "./ui/legends";
 import { OURS, h, setInputValue } from "./ui/dom";
 import { HistoryPanel, describeEntry, installShortcuts } from "./ui/panel";
+import { PollGuard } from "./ui/poll-guard";
 import { ReactBridge } from "./ui/react";
 import { injectStyles } from "./ui/styles";
 import { applyTheme } from "./ui/theme";
@@ -23,6 +24,7 @@ const VERSION = typeof __VERSION__ === "string" ? __VERSION__ : "dev";
 
 let session: Session | null = null;
 let guard: InputGuard | null = null;
+let pollGuard: PollGuard | null = null;
 
 // Must run before the WASM runtime defines window.msp430_* (document-start).
 const hooks = installHooks(window, [...API_NAMES], {
@@ -30,6 +32,7 @@ const hooks = installHooks(window, [...API_NAMES], {
   after: (name, args, result) => {
     session?.onCall(name, args, result);
     guard?.onCall(name);
+    pollGuard?.onCall(name);
   },
   onReady: () => console.info("[mc+] emulator API hooked"),
 });
@@ -37,6 +40,8 @@ const bridge = new ReactBridge();
 session = new Session(new Emu(hooks.raw), bridge);
 const s = session;
 guard = new InputGuard(s, bridge);
+pollGuard = new PollGuard((on) => bridge.setPolling(on));
+bridge.onRefresh = () => pollGuard?.expectPoll();
 
 // Console API for poking at things.
 (window as any).mcplus = {
