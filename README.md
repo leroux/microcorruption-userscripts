@@ -100,50 +100,33 @@ level map and each level's manual), so they give nothing away.
 
 ### Level dependency graph
 
-Arrows point from a level to the levels it unlocks, as on the site's level map. Colour shows the
-lock's hardware version from its manual; [docs/lock-hardware.md](docs/lock-hardware.md) explains
-each one.
+Arrows point from a level to the levels it unlocks, as on the site's level map.
 
 ```mermaid
 flowchart TD
-  Tutorial --> NewOrleans[New Orleans a.01] --> Sydney[Sydney a.02]
-  Sydney --> Reykjavik[Reykjavik a.03]
-  Sydney --> Hanoi[Hanoi b.01]
-  Hanoi --> Cusco[Cusco b.02]
-  Hanoi --> Addis[Addis Ababa b.03]
-  Cusco --> Whitehorse[Whitehorse c.01] --> Montevideo[Montevideo c.03]
-  Cusco --> Johannesburg[Johannesburg b.04]
-  Johannesburg --> SantaCruz[Santa Cruz b.05]
-  Johannesburg --> Jakarta[Jakarta b.06]
-  Addis --> Novosibirsk[Novosibirsk c.02]
-  Reykjavik --> Algiers[Algiers d.01]
+  Tutorial --> NewOrleans[New Orleans] --> Sydney
+  Sydney --> Reykjavik
+  Sydney --> Hanoi
+  Hanoi --> Cusco
+  Hanoi --> Addis[Addis Ababa]
+  Cusco --> Whitehorse --> Montevideo
+  Cusco --> Johannesburg
+  Johannesburg --> SantaCruz[Santa Cruz]
+  Johannesburg --> Jakarta
+  Addis --> Novosibirsk
+  Reykjavik --> Algiers
   Novosibirsk --> Algiers
   Montevideo --> Algiers
   Jakarta --> Algiers
-  Algiers --> Vladivostok[Vladivostok c.05] --> Bangalore[Bangalore e.01]
-  Algiers --> Lagos[Lagos c.04]
-  Lagos --> Chernobyl[Chernobyl d.02]
+  Algiers --> Vladivostok --> Bangalore
+  Algiers --> Lagos
+  Lagos --> Chernobyl
   Bangalore --> Chernobyl
-  Chernobyl --> Hollywood[Hollywood a.04]
-  Tutorial --> Vancouver[Vancouver · Alpha]
-  Vancouver --> ColdLake[Cold Lake · Beta] --> Churchill[Churchill · Beta] --> StJohns[St. John's · Beta]
-  Vancouver --> Halifax[Halifax · HW 4]
-  Tutorial --> Baku[Baku · SecurePlus a.01]
-
-  classDef A fill:#2d7a8a,stroke:#2d7a8a,color:#fff
-  classDef B fill:#2b59c3,stroke:#2b59c3,color:#fff
-  classDef C fill:#c2332b,stroke:#c2332b,color:#fff
-  classDef D fill:#7440b0,stroke:#7440b0,color:#fff
-  classDef E fill:#c4701c,stroke:#c4701c,color:#fff
-  classDef L2 fill:#b8186f,stroke:#b8186f,color:#fff
-  classDef SP fill:#86650a,stroke:#86650a,color:#fff
-  class NewOrleans,Sydney,Reykjavik,Hollywood A
-  class Hanoi,Cusco,Addis,Johannesburg,SantaCruz,Jakarta B
-  class Whitehorse,Montevideo,Novosibirsk,Vladivostok,Lagos C
-  class Algiers,Chernobyl D
-  class Bangalore E
-  class Vancouver,ColdLake,Churchill,StJohns,Halifax L2
-  class Baku SP
+  Chernobyl --> Hollywood
+  Tutorial --> Vancouver
+  Vancouver --> ColdLake[Cold Lake] --> Churchill --> StJohns[St. John's]
+  Vancouver --> Halifax
+  Tutorial --> Baku
 ```
 
 ### Lock hardware reference
