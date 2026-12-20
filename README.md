@@ -1,8 +1,19 @@
 # Microcorruption+
 
-A userscript that upgrades the [microcorruption.com](https://microcorruption.com) debugger with
-time travel, a call stack, change highlighting, syntax colouring, branch arrows, comments and a
-layout that fits the window.
+**A better debugger for [Microcorruption](https://microcorruption.com), the MSP430 reverse-engineering CTF.**
+Step backwards through a program, watch the call stack build, see which bytes each instruction
+changed, and leave notes on the disassembly. It installs as a userscript and runs on the real
+site, so your level progress stays on microcorruption.com. The script makes no network requests;
+its settings and comments are saved in your browser's `localStorage` under `mcplus.*` keys.
+
+![The Microcorruption debugger with Microcorruption+: coloured disassembly with branch arrows and comments, highlighted register and memory changes, a History timeline, and a Call Stack panel](docs/screenshots/debugger-dark.png)
+<sub>The Tutorial level, partway through checking a wrong password.</sub>
+
+- **Step backwards** through every instruction, with exact replay.
+- **See what changed**: registers and memory touched by recent steps are highlighted.
+- **Follow the stack**: a call stack panel, frames marked in memory, and a warning when a return address is overwritten.
+- **Read faster**: syntax colouring, branch arrows, and your own comments on any instruction.
+- **Fits any window**, in six colour themes.
 
 ## Install
 
@@ -10,24 +21,136 @@ layout that fits the window.
    [Tampermonkey](https://www.tampermonkey.net/).
 2. Open [`dist/microcorruption-plus.user.js`](https://raw.githubusercontent.com/leroux/microcorruption-userscripts/main/dist/microcorruption-plus.user.js)
    and click **Install**. Updates arrive automatically from that URL.
-3. Open any level's debugger, e.g. <https://microcorruption.com/debugger/Novosibirsk>.
+3. Open any level's debugger, e.g. <https://microcorruption.com/debugger/Tutorial>.
 
 Works in Firefox 140+ and Chrome 105+ (colouring uses the CSS Custom Highlight API).
-Keep only one copy enabled: if two are installed (say, from GitHub and from the dev server),
-the second turns itself off and says so in the browser console.
 
-## Features
+## What you get
 
-- **Time travel**: History box + timeline; rewind resets and replays the emulator (regs, memory, cycle count, I/O, input prompts exact). `Alt+[` / `Alt+]`, console `back [n]` / `fwd [n]`. Falls back to restoring regs/memory if replay can't be exact (trimmed history, RNG).
-- **Change highlighting**: regs and memory bytes changed by the last step (amber) and the N steps before (blue). Register tooltips show previous value and last write.
-- **Call stack**: frames tracked exactly on `call`/`ret` while stepping, stack-scan fallback after `continue` (`~`). Return-address slot per frame; clobbered return addresses flagged in the call stack, memory dump and History (`⚠ ret to 4141`).
-- **Stack frames in memory**: tinted frame bytes, numbered brackets in a left gutter (span folded `*` rows), return slots underlined.
-- **Disassembly**: MSP430 syntax highlighting; branch arrows (loops purple, taken/not-taken at pc from `sr` flags). Copying from the disassembly or memory dump gives one line per row (no blank lines in Firefox or rich-text editors).
-- **Comments**: per instruction, per level. `Alt+;`, right-click, or console `comment <addr> [text]`, `notes [export|import|clear]`.
-- **Layout that fits the window**: uses the most columns (3, 2 or 1) for which every line of text fits, measured as the window or the text changes; 1 column scrolls. At the default font that is 3 columns from about 1620px and 2 from about 1160px, so it works in tiled and side-by-side windows (toggle in History header).
-- **Colour keys**: `?` on each box header.
-- **Settings** (⚙ Settings in the top bar, or `settings`): feature toggles, colour theme (Dark, Light, Solarized Light, Solarized Dark, Dracula, High contrast), layout, backup export/import, clear all `mcplus.*` data (site progress untouched).
-- **Console API**: `mcplus.log()`, `mcplus.history`, `mcplus.rewind(i)`, `mcplus.settings`.
+### Step backwards
+
+<img src="docs/screenshots/history.png" width="420" align="right" alt="History panel listing each step with the registers it changed, and a timeline slider">
+
+Overshot the interesting instruction? The **History** box lists every step with the registers it
+changed. Drag the timeline, press `Alt+[` / `Alt+]`, or type `back 3` / `fwd` in the console to
+move through it. Rewinding resets the emulator and replays it to that point, so registers, memory,
+the cycle count, console output and input prompts all match what they were. (If an exact replay
+isn't possible, for example after the history was trimmed or on a level that uses the hardware
+random number generator, it restores registers and memory instead.)
+
+<br clear="right">
+
+### See what changed
+
+Registers and memory bytes changed by the last step are highlighted in amber, and those changed
+in the few steps before it in blue. Hover a register to see its previous value and which step
+wrote it.
+
+### Follow the stack
+
+<img src="docs/screenshots/memory.png" width="420" align="right" alt="Memory dump with the current stack frame tinted and bracketed, and return-address slots marked">
+
+The **Call Stack** box lists each frame with its address range and where it returns to. Frames are
+tracked exactly on `call` and `ret` while you step. After a `continue` the script can't see the
+calls, so it finds frames by scanning the stack for return addresses and marks those with `~`. In the memory dump each frame is tinted and bracketed in the left margin, and its
+return-address slot is underlined. When a buffer overflow overwrites a return address, the call
+stack, the memory dump and the History all flag it (`⚠ ret to 4141`).
+
+<br clear="right">
+
+### Read the disassembly faster
+
+- MSP430 syntax colouring.
+- Branch arrows: loops in purple, and at `pc` whether the branch will be taken, worked out from the
+  flags in `sr`.
+- Comments on any instruction, saved per level: `Alt+;`, right-click, or
+  `comment 4488 count characters until the NUL` in the console.
+- Copying from the disassembly or memory dump gives one line per row.
+
+### Fits your window
+
+The page uses as many columns (3, 2 or 1) as it can while every line of text still fits, and
+re-measures when the window or the text changes. At the default font that means 3 columns from
+about 1620px wide and 2 from about 1160px, so it works in a tiling window manager or side by side
+with your notes.
+
+<img src="docs/screenshots/two-columns.png" width="600" alt="The debugger in a narrower window, laid out in two columns">
+
+### Themes
+
+Dark (default), Light, Solarized Light, Solarized Dark, Dracula and High contrast, chosen from
+**⚙ Settings** in the site's top bar. Every theme is tested for text contrast.
+
+| Light | Solarized Dark | Dracula |
+|---|---|---|
+| ![Light theme](docs/screenshots/debugger-light.png) | ![Solarized Dark theme](docs/screenshots/debugger-solarized-dark.png) | ![Dracula theme](docs/screenshots/debugger-dracula.png) |
+
+### And
+
+- `?` on each box header explains its colours.
+- **Settings** (⚙ Settings in the top bar, or type `settings`): turn features on and off, choose a
+  theme and layout, export or import a backup, or clear everything the script saved. Clearing
+  leaves your level progress alone.
+- Console API: `mcplus.log()`, `mcplus.history`, `mcplus.rewind(i)`, `mcplus.settings`.
+
+## Extras for solving
+
+These don't need the userscript. Both use only what the site shows before you start a level (the
+level map and each level's manual), so they give nothing away.
+
+### Level dependency graph
+
+Arrows point from a level to the levels it unlocks, as on the site's level map. Colour shows the
+lock's hardware version from its manual; [docs/lock-hardware.md](docs/lock-hardware.md) explains
+each one.
+
+```mermaid
+flowchart TD
+  Tutorial --> NewOrleans[New Orleans a.01] --> Sydney[Sydney a.02]
+  Sydney --> Reykjavik[Reykjavik a.03]
+  Sydney --> Hanoi[Hanoi b.01]
+  Hanoi --> Cusco[Cusco b.02]
+  Hanoi --> Addis[Addis Ababa b.03]
+  Cusco --> Whitehorse[Whitehorse c.01] --> Montevideo[Montevideo c.03]
+  Cusco --> Johannesburg[Johannesburg b.04]
+  Johannesburg --> SantaCruz[Santa Cruz b.05]
+  Johannesburg --> Jakarta[Jakarta b.06]
+  Addis --> Novosibirsk[Novosibirsk c.02]
+  Reykjavik --> Algiers[Algiers d.01]
+  Novosibirsk --> Algiers
+  Montevideo --> Algiers
+  Jakarta --> Algiers
+  Algiers --> Vladivostok[Vladivostok c.05] --> Bangalore[Bangalore e.01]
+  Algiers --> Lagos[Lagos c.04]
+  Lagos --> Chernobyl[Chernobyl d.02]
+  Bangalore --> Chernobyl
+  Chernobyl --> Hollywood[Hollywood a.04]
+  Tutorial --> Vancouver[Vancouver · Alpha]
+  Vancouver --> ColdLake[Cold Lake · Beta] --> Churchill[Churchill · Beta] --> StJohns[St. John's · Beta]
+  Vancouver --> Halifax[Halifax · HW 4]
+  Tutorial --> Baku[Baku · SecurePlus a.01]
+
+  classDef A fill:#2d7a8a,stroke:#2d7a8a,color:#fff
+  classDef B fill:#2b59c3,stroke:#2b59c3,color:#fff
+  classDef C fill:#c2332b,stroke:#c2332b,color:#fff
+  classDef D fill:#7440b0,stroke:#7440b0,color:#fff
+  classDef E fill:#c4701c,stroke:#c4701c,color:#fff
+  classDef L2 fill:#b8186f,stroke:#b8186f,color:#fff
+  classDef SP fill:#86650a,stroke:#86650a,color:#fff
+  class NewOrleans,Sydney,Reykjavik,Hollywood A
+  class Hanoi,Cusco,Addis,Johannesburg,SantaCruz,Jakarta B
+  class Whitehorse,Montevideo,Novosibirsk,Vladivostok,Lagos C
+  class Algiers,Chernobyl D
+  class Bangalore E
+  class Vancouver,ColdLake,Churchill,StJohns,Halifax L2
+  class Baku SP
+```
+
+### Lock hardware reference
+
+[docs/lock-hardware.md](docs/lock-hardware.md) collects every level's Lockitall user manual: each
+lock's hardware version, what is plugged into its ports (HSM-1, HSM-2, Account Manager, …) and what
+each manual says changed from the previous revision.
 
 ## How it works
 
@@ -68,11 +191,13 @@ bun run e2e:live      # same, against microcorruption.com
 BROWSER=firefox bun run e2e   # in Firefox (first: bunx playwright-core install firefox)
 SANDBOX=1 bun run e2e         # exercise the sandboxed-manager injection path
 bun e2e/shots.ts out/ # screenshots of each pane
+bun e2e/readme-shots.ts  # regenerate the README screenshots in docs/screenshots
 bun e2e/unlock.ts     # a Novosibirsk solution shows the "Door Unlocked" dialog
 ```
 
 To develop against the dev server: run `bun run dev`, open the localhost URL above, tick
-**Track external edits** in Violentmonkey and install. Disable the GitHub copy while you do.
+**Track external edits** in Violentmonkey and install. Disable the GitHub copy while you do; if
+both are enabled, the second one to load turns itself off and says so in the browser console.
 
 The browser tests accept the site's license prompt (educational use) on the repo owner's behalf.
 The site's content is © NCC Group; the local copy is only for testing and is not redistributed.
