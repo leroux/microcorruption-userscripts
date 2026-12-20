@@ -15,6 +15,15 @@ its settings and comments are saved in your browser's `localStorage` under `mcpl
 - **Read faster**: syntax colouring, branch arrows, and your own comments on any instruction.
 - **Fits any window**, in six colour themes.
 
+### Before and after
+
+Both screenshots stop at the same instruction of the Tutorial level after the same commands.
+
+| Microcorruption on its own | With Microcorruption+ |
+|---|---|
+| ![The plain Microcorruption debugger: uncoloured disassembly, registers and memory with no record of what changed, and no history or call stack](docs/screenshots/before.png) | ![The same moment with Microcorruption+: coloured disassembly with branch arrows and comments, highlighted changes, History and Call Stack panels, laid out in three columns](docs/screenshots/debugger-dark.png) |
+| Registers and memory show only their current values, and the console lists the commands you typed (`s`, `s`, `s`, …) without saying what they did. Half the window is empty. | Changed registers and bytes are highlighted, the History lists each step with what it changed, the Call Stack shows you're in `check_password` called from `main`, and the layout fills the window. |
+
 ## Install
 
 1. Install [Violentmonkey](https://violentmonkey.github.io/) (recommended) or

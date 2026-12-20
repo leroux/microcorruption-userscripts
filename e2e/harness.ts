@@ -15,7 +15,8 @@ export interface Debugger {
   answer(text: string): void;
 }
 
-export async function openDebugger(opts: { live?: boolean; level?: string } = {}): Promise<Debugger> {
+/** script: false opens the site without the userscript (for before/after comparisons). */
+export async function openDebugger(opts: { live?: boolean; level?: string; script?: boolean } = {}): Promise<Debugger> {
   let origin = "https://microcorruption.com";
   let server: ReturnType<typeof serveSite> | undefined;
   if (!opts.live) {
@@ -45,10 +46,13 @@ export async function openDebugger(opts: { live?: boolean; level?: string } = {}
       if (m.type() === "error") errors.push(m.text());
     }
   });
-  const script = await Bun.file("dist/microcorruption-plus.user.js").text();
-  // SANDBOX=1 simulates a userscript manager that runs us in an isolated
-  // world (unsafeWindow !== window), exercising the <script>-tag injection path.
-  await page.addInitScript(process.env.SANDBOX ? `(function(){ var unsafeWindow = {}; ${script}\n})();` : script);
+  const withScript = opts.script !== false;
+  if (withScript) {
+    const script = await Bun.file("dist/microcorruption-plus.user.js").text();
+    // SANDBOX=1 simulates a userscript manager that runs us in an isolated
+    // world (unsafeWindow !== window), exercising the <script>-tag injection path.
+    await page.addInitScript(process.env.SANDBOX ? `(function(){ var unsafeWindow = {}; ${script}\n})();` : script);
+  }
 
   // First visit creates a cpu id asynchronously, and the debugger can render
   // before it exists ("Unrecoverable Error!", a site bug). Load once to get
@@ -56,7 +60,8 @@ export async function openDebugger(opts: { live?: boolean; level?: string } = {}
   await page.goto(`${origin}/debugger/${opts.level ?? "Novosibirsk"}`);
   await page.waitForFunction(() => localStorage.getItem("cpuid"), null, { timeout: 30000 });
   await page.reload();
-  await page.waitForFunction(() => (window as any).mcplus?.history.length > 0, null, { timeout: 30000 });
+  if (withScript) await page.waitForFunction(() => (window as any).mcplus?.history.length > 0, null, { timeout: 30000 });
+  else await page.waitForSelector("#insndecoded", { timeout: 30000 });
   const okay = page.getByText("okay", { exact: true });
   if (await okay.count()) await okay.first().click();
 
