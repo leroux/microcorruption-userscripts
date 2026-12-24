@@ -34,6 +34,25 @@ Both screenshots stop at the same instruction of the Tutorial level after the sa
 
 Works in Firefox 140+ and Chrome 105+ (colouring uses the CSS Custom Highlight API).
 
+## Play offline
+
+With [Bun](https://bun.sh) installed and this repository cloned, one command starts Microcorruption
+on your computer, with Microcorruption+ built in, and opens it in your browser:
+
+```sh
+bun run offline
+```
+
+**Run it once while you have internet.** The first run downloads a copy of the site (about 6 MB,
+including the Lockitall manual). After that it needs no connection, and `bun install` isn't needed.
+Press `Ctrl+C` to stop it.
+
+- Every level, the level map, the assembler and the manual work offline.
+- It always runs at <http://localhost:4400>. Your browser keeps progress and comments separately for
+  each address, so levels solved offline don't show up on microcorruption.com, or the other way round.
+- The **Progress** page shows an error offline, because the solver counts come from the site's server.
+- `bun run fixture` downloads the site again if it has been updated.
+
 ## What you get
 
 ### Step backwards
@@ -177,9 +196,10 @@ the page with a `<script>` tag (the site's CSP allows inline scripts).
 bun install
 bun test              # unit tests
 bun run dev           # rebuild on change + serve http://localhost:8787/microcorruption-plus.user.js
-bun run fixture       # download a local copy of the site into e2e/.site (gitignored, testing only)
+bun run fixture       # download a local copy of the site into e2e/.site (gitignored)
 bun run e2e           # browser tests (headless Chrome) against the local copy
 bun run e2e:live      # same, against microcorruption.com
+bun run e2e:offline   # the offline site: first visit, solving and the manual with other hosts blocked
 BROWSER=firefox bun run e2e   # in Firefox (first: bunx playwright-core install firefox)
 SANDBOX=1 bun run e2e         # exercise the sandboxed-manager injection path
 bun e2e/shots.ts out/ # screenshots of each pane
@@ -192,7 +212,7 @@ To develop against the dev server: run `bun run dev`, open the localhost URL abo
 both are enabled, the second one to load turns itself off and says so in the browser console.
 
 The browser tests accept the site's license prompt (educational use) on the repo owner's behalf.
-The site's content is © NCC Group; the local copy is only for testing and is not redistributed.
+The site's content is © NCC Group; the local copy is only for testing and offline use on your own computer, and is not redistributed.
 
 ### Themes
 

@@ -1,7 +1,7 @@
 /**
- * Downloads a copy of the microcorruption.com front end into e2e/.site/ so the
- * smoke test can run against a fixed, local version of the site.
- * The copy is NCC Group's code: it is for local testing only and is gitignored.
+ * Downloads a copy of the microcorruption.com front end into e2e/.site/, for the
+ * browser tests and for playing offline (scripts/offline.ts).
+ * The copy is NCC Group's code: it is for local use only and is gitignored.
  *
  *   bun e2e/fixture.ts           download (or refresh) the copy
  */
@@ -24,17 +24,30 @@ async function save(path: string, body: Uint8Array) {
   console.log(`  ${path} (${body.length} bytes)`);
 }
 
-if (import.meta.main) {
-  console.log(`mirroring ${ORIGIN} -> ${SITE_DIR}`);
-  const index = await get("/debugger/Novosibirsk");
-  await save("/index.html", index);
-  const html = new TextDecoder().decode(index);
-
-  // Assets referenced from the page: importmap entries plus src/href attributes.
-  const paths = new Set<string>();
+/** Files the page names directly: importmap entries, src/href attributes, and the linked manual. */
+function pageAssets(html: string): Set<string> {
+  const paths = new Set<string>(["/public/manual.pdf"]);
   const importmap = html.match(/<script type=importmap>(.*?)<\/script>/s);
   if (importmap) for (const p of Object.values<string>(JSON.parse(importmap[1]).imports)) paths.add(p);
   for (const m of html.matchAll(/(?:src|href)=["']?(\/[^"' >]+)/g)) paths.add(m[1]);
+  return paths;
+}
+
+/** Files the local copy still lacks; empty when it is complete. */
+export async function missingFiles(): Promise<string[]> {
+  const index = Bun.file(join(SITE_DIR, "index.html"));
+  if (!(await index.exists())) return ["/index.html"];
+  const missing: string[] = [];
+  for (const p of pageAssets(await index.text())) if (!(await Bun.file(join(SITE_DIR, p)).exists())) missing.push(p);
+  return missing;
+}
+
+/** Download (or refresh) the copy. */
+export async function mirrorSite() {
+  console.log(`mirroring ${ORIGIN} -> ${SITE_DIR}`);
+  const index = await get("/debugger/Novosibirsk");
+  await save("/index.html", index);
+  const paths = pageAssets(new TextDecoder().decode(index));
 
   // JS/CSS can reference more hashed assets (/name.hash.ext); follow them one level deep.
   const queue = [...paths];
@@ -57,6 +70,8 @@ if (import.meta.main) {
   }
   console.log(`done: ${paths.size} files`);
 }
+
+if (import.meta.main) await mirrorSite();
 
 /** Serve the mirrored site; unknown paths fall back to index.html (SPA routes). */
 export function serveSite(port = 0) {
