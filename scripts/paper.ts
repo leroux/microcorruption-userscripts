@@ -2,8 +2,7 @@
  * Makes PDFs of levels for solving away from the debugger:
  *   bun run paper Vladivostok            one level (or several; quote names with spaces)
  *   bun run paper --all                  every level
- * Writes <level>-print.pdf, <level>-tablet.pdf and msp430-reference.pdf to paper/.
- * The contents are NCC Group's, so paper/ is gitignored.
+ * Writes print/<level>-print.pdf, tablet/<level>-tablet.pdf and msp430-reference.pdf to level-pdfs/.
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -14,8 +13,8 @@ import { findLevel, levelNames, readLevel, type Level } from "./paper/level";
 import { levelHtml, type Version } from "./paper/pages";
 import { referenceHtml } from "./paper/reference";
 
-export const PAPER_DIR = join(import.meta.dir, "../paper");
-export const fileName = (level: string, version: Version) => `${level.replace(/['.]/g, "").replace(/[^A-Za-z0-9]+/g, "-")}-${version}.pdf`;
+export const PAPER_DIR = join(import.meta.dir, "../level-pdfs");
+export const fileName = (level: string, version: Version) => `${version}/${level.replace(/['.]/g, "").replace(/[^A-Za-z0-9]+/g, "-")}-${version}.pdf`;
 
 /** Print HTML made of one <section> per page; throws rather than write a page with something cut off. */
 async function writePdf(page: Page, html: string, file: string): Promise<number> {

@@ -55,21 +55,22 @@ Press `Ctrl+C` to stop it.
 
 ## Solve on paper
 
-```sh
-bun install                  # once
-bun run paper Vladivostok
-```
+[`level-pdfs/`](level-pdfs) has every level as a PDF:
 
-This writes PDFs to `paper/` (it needs Google Chrome, and no internet once the offline copy above exists):
-
-- `Vladivostok-print.pdf`: compact, black and white, US Letter, made for single-sided printing.
-- `Vladivostok-tablet.pdf`: larger, coloured text with the right half blank, for writing on in a PDF app.
-- `msp430-reference.pdf`: a one-page cheat sheet for every level, so print it once.
+- [`print/`](level-pdfs/print): compact, black and white, US Letter, made for single-sided printing at 100% scale.
+- [`tablet/`](level-pdfs/tablet): larger, coloured text with the right half blank, for writing on in a PDF app.
+- [`msp430-reference.pdf`](level-pdfs/msp430-reference.pdf): a one-page cheat sheet for every level, so print it once.
 
 Each level's PDF has the full disassembly with instruction bytes, the starting registers, any memory the
 disassembly doesn't show, the lock's manual, and a blank grid for tracing registers and memory. Nothing is
-explained or hinted at. Name several levels at once, put names with spaces in quotes, or use `--all`.
-Check your answers later with `bun run offline`.
+explained or hinted at. Check your answers later with `bun run offline`.
+
+To make them again (needs Google Chrome, and no internet once the offline copy above exists):
+
+```sh
+bun install                  # once
+bun run paper --all          # or name levels: bun run paper Vladivostok "New Orleans"
+```
 
 ## What you get
 
@@ -231,7 +232,7 @@ To develop against the dev server: run `bun run dev`, open the localhost URL abo
 both are enabled, the second one to load turns itself off and says so in the browser console.
 
 The browser tests and `bun run paper` accept the site's license prompt (educational use) on the repo owner's behalf.
-The site's content is © NCC Group; the local copy is only for testing and offline use on your own computer, and is not redistributed.
+The site's content is © NCC Group; the local copy is only for testing and offline use on your own computer, and is not redistributed. The disassembly and lock manuals in `level-pdfs/` are also NCC Group's.
 
 ### Themes
 

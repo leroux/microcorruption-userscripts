@@ -53,3 +53,12 @@
 
 **Choice:** Shared MSP430 cheat sheet, printed once, plus each level's lock manual in its PDF
 **Rationale:** Not stated; it was the recommended option.
+
+## Decision 6: Where the PDFs live
+
+**Options considered:**
+- Gitignored: NCC Group's content stays on this computer (the original design)
+- Committed: anyone with the repository can print them without running anything
+
+**Choice:** All 25 levels committed, in `level-pdfs/`
+**Rationale:** Requested by the user after the Vladivostok PDFs were done.

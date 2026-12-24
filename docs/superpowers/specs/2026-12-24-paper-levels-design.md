@@ -13,12 +13,12 @@ cut-off lines.
 
 ## What you run
 
-`bun run paper Vladivostok` writes to `paper/`:
+`bun run paper Vladivostok` writes to `level-pdfs/`:
 
 | File | Contents |
 |---|---|
-| `Vladivostok-print.pdf` | Letter portrait, black and white: listing, memory summary, lock manual, blank grid |
-| `Vladivostok-tablet.pdf` | The same content in landscape, with larger text and blank space on the right |
+| `print/Vladivostok-print.pdf` | Letter portrait, black and white: listing, memory summary, lock manual, blank grid |
+| `tablet/Vladivostok-tablet.pdf` | The same content in landscape, with larger text and blank space on the right |
 | `msp430-reference.pdf` | One-page cheat sheet, the same for every level |
 
 ## Print version
@@ -53,7 +53,7 @@ byte order, calling convention, and the interrupt numbers from the Lockitall man
 
 ## Constraints
 
-- `paper/` is gitignored: the listings and manuals are NCC Group's content, so they stay on this computer.
+- The PDFs are committed in `level-pdfs/` (Decision 6). The listings and manuals in them are NCC Group's content.
 - Reading the levels opens the local site in a hidden browser, which shows the site's license prompt
   (educational use). Automatic acceptance is so far approved only for tests.
 
