@@ -7,11 +7,13 @@
     "build": "bun run build.ts",
     "dev": "bun run build.ts --watch --serve",
     "offline": "bun scripts/offline.ts",
+    "paper": "bun scripts/paper.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "fixture": "bun e2e/fixture.ts",
     "e2e": "bun run build && bun e2e/smoke.ts",
     "e2e:offline": "bun e2e/offline.ts",
+    "e2e:paper": "bun e2e/paper.ts",
     "e2e:live": "bun run build && bun e2e/smoke.ts --live"
   },
   "devDependencies": {

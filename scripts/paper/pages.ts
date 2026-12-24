@@ -1,0 +1,178 @@
+/**
+ * Lays a level out on pages. The text is monospace, so lines and columns are
+ * counted here rather than left to the browser: each page can then say which
+ * addresses it holds, and nothing can be cut off unnoticed.
+ */
+import { tokenize } from "../../src/ui/asm";
+import { PALETTES } from "../../src/ui/palettes";
+import type { Role } from "../../src/ui/theme";
+import { hex, shownBytes, summarize, type Level, type Row } from "./level";
+
+export interface Line {
+  html: string;
+  /** Must not be the last line of a column (a label belongs with its code). */
+  keep?: boolean;
+  addr?: number;
+}
+
+export type Version = "print" | "tablet";
+
+interface Format {
+  /** Page size and margin in points. */
+  width: number;
+  height: number;
+  margin: number;
+  columns: number;
+  gap: number;
+  /** Width of one listing column. */
+  column: number;
+  font: number;
+  line: number;
+  manualFont: number;
+}
+
+const HEADER = 14;
+export const FORMATS: Record<Version, Format> = {
+  print: { width: 612, height: 792, margin: 26, columns: 2, gap: 14, column: 273, font: 7, line: 8.05, manualFont: 6.3 },
+  tablet: { width: 792, height: 612, margin: 28, columns: 1, gap: 0, column: 370, font: 10, line: 13, manualFont: 8.6 },
+};
+/** Character width of the monospace fonts below, relative to their size. */
+const CHAR = 0.6022;
+const FONT = 'Menlo, "DejaVu Sans Mono", monospace';
+
+export const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
+/** Break text into lines of at most `width`, after a space if possible, indenting the continuations. */
+export function wrap(text: string, width: number, indent: number): string[] {
+  const out: string[] = [];
+  let rest = text;
+  while (true) {
+    const pad = out.length ? " ".repeat(indent) : "";
+    const room = width - pad.length;
+    if (rest.length <= room) return [...out, pad + rest];
+    const space = rest.lastIndexOf(" ", room - 1);
+    // a break near the start would waste the line (or, in the address columns, split them)
+    const cut = space >= room / 2 ? space + 1 : room;
+    out.push(pad + rest.slice(0, cut));
+    rest = rest.slice(cut);
+  }
+}
+
+/** Fill columns, then pages: result[page][column][line]. */
+export function paginate(lines: Line[], perColumn: number, columns: number): Line[][][] {
+  const cols: Line[][] = [[]];
+  for (const line of lines) {
+    let col = cols.at(-1)!;
+    if (col.length === perColumn) {
+      const held: Line[] = [];
+      while (col.length > 1 && col.at(-1)!.keep) held.unshift(col.pop()!);
+      cols.push((col = held));
+    }
+    col.push(line);
+  }
+  const pages: Line[][][] = [];
+  for (let i = 0; i < cols.length; i += columns) pages.push(cols.slice(i, i + columns));
+  return pages;
+}
+
+function colour(line: string): string {
+  const theme = PALETTES.light;
+  let html = "";
+  let at = 0;
+  for (const t of tokenize(line)) {
+    html += escapeHtml(line.slice(at, t.start));
+    html += `<span style="color:${theme[`syn-${t.type}` as Role]}">${escapeHtml(line.slice(t.start, t.end))}</span>`;
+    at = t.end;
+  }
+  return html + escapeHtml(line.slice(at));
+}
+
+/** A listing row as plain text: address, bytes, instruction. */
+export function rowText(row: Row): string {
+  if (row.kind !== "code") return `${hex(row.addr)} ${row.text}`;
+  return `${hex(row.addr)} ${row.bytes.padEnd(14)} ${row.text}`;
+}
+
+function rowLines(row: Row, width: number, version: Version): Line[] {
+  if (row.kind === "label") return [{ html: `<h2>${escapeHtml(rowText(row))}</h2>`, keep: true, addr: row.addr }];
+  const lines = wrap(rowText(row), width, row.kind === "code" ? 20 : 5);
+  return lines.map((l, i) => {
+    let html = escapeHtml(l);
+    if (version === "tablet") {
+      // colour the instruction on its own: the site's listing format is what tokenize knows
+      const split = row.kind === "code" ? 20 : 5;
+      const insn = row.kind === "code" ? colour(l.slice(split)) : `<span style="color:${PALETTES.light["syn-str"]}">${escapeHtml(l.slice(split))}</span>`;
+      html = `<span style="color:${PALETTES.light["syn-addr"]}">${escapeHtml(l.slice(0, split))}</span>${insn}`;
+    }
+    return { html, addr: row.addr, keep: i < lines.length - 1 };
+  });
+}
+
+const REGS = ["pc", "sp", "sr", "cg", ...Array.from({ length: 12 }, (_, i) => `r${String(i + 4).padStart(2, "0")}`)];
+
+function memoryLines(level: Level, width: number): Line[] {
+  const regs = level.regs.map((v, i) => [REGS[i], v] as const).filter(([, v]) => v);
+  const text = [
+    `Registers: ${regs.map(([r, v]) => `${r} ${hex(v)}`).join(", ")}, others 0000`,
+    "Memory the listing doesn't show:",
+    ...summarize(level.mem, shownBytes(level.rows, level.mem)),
+    "Everything else is 0000.",
+  ];
+  return [
+    { html: "" },
+    { html: "<h2>At the start</h2>", keep: true },
+    ...text.flatMap((t) => wrap(t, width, 6).map((l) => ({ html: escapeHtml(l) }))),
+  ];
+}
+
+/** Blank tables for tracing: registers after each step, and memory. */
+function grid(f: Format): string {
+  const rows = (n: number, cells: number, first = "") => `<tr>${first}${"<td></td>".repeat(cells)}</tr>`.repeat(n);
+  const available = f.height - 2 * f.margin - HEADER;
+  const height = 17;
+  const regRows = f.height > f.width ? 12 : 9;
+  // two header rows, two captions and the space between the tables
+  const memRows = Math.floor((available - 40) / height) - regRows - 2;
+  return `<table class="grid"><caption>Registers</caption>
+<tr><th style="width:16%">after</th>${["pc", "sp", "sr", ...REGS.slice(4)].map((r) => `<th>${r}</th>`).join("")}</tr>${rows(regRows, 16)}</table>
+<table class="grid"><caption>Memory</caption>
+<tr><th style="width:9%">addr</th>${["+0", "+2", "+4", "+6", "+8", "+a", "+c", "+e"].map((r) => `<th>${r}</th>`).join("")}<th style="width:24%">ascii / notes</th></tr>${rows(memRows, 10)}</table>`;
+}
+
+export function levelHtml(level: Level, version: Version): string {
+  const f = FORMATS[version];
+  const width = Math.floor(f.column / (f.font * CHAR));
+  const perColumn = Math.floor((f.height - 2 * f.margin - HEADER) / f.line);
+  const lines: Line[] = [
+    ...level.rows.flatMap((r) => rowLines(r, width, version)),
+    ...memoryLines(level, width),
+    ...(level.manual.length ? [{ html: "" }, { html: "<h2>Lock manual</h2>", keep: true }] : []),
+    ...level.manual.map((l) => ({ html: `<span class="manual">${escapeHtml(l)}</span>` })),
+  ];
+  const pages = paginate(lines, perColumn, f.columns);
+  const total = pages.length + 1;
+  const page = (n: number, about: string, body: string) =>
+    `<section><header><b>${escapeHtml(level.name)}</b><span>${about}</span><span>${n}/${total}</span></header>${body}</section>`;
+  const body = pages.map((cols, i) => {
+    const addrs = cols.flat().flatMap((l) => (l.addr === undefined ? [] : [l.addr]));
+    const about = addrs.length ? `${hex(addrs[0])}-${hex(addrs.at(-1)!)}` : "";
+    return page(i + 1, about, `<main>${cols.map((c) => `<div class="col">${c.map((l) => `<div class="line">${l.html}</div>`).join("")}</div>`).join("")}</main>`);
+  });
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><title>${escapeHtml(level.name)}</title><style>
+@page { size: ${f.width}pt ${f.height}pt; margin: 0 }
+* { box-sizing: border-box }
+body { margin: 0; color: #000; font: ${f.font}pt/${f.line}pt ${FONT}; font-variant-ligatures: none }
+section { width: ${f.width}pt; height: ${f.height}pt; padding: ${f.margin}pt; overflow: hidden; break-after: page }
+section:last-child { break-after: auto }
+header { height: ${HEADER}pt; display: flex; justify-content: space-between; font-size: 7pt; line-height: 9pt }
+main { display: flex; gap: ${f.gap}pt; height: ${f.height - 2 * f.margin - HEADER}pt }
+.col { width: ${f.column}pt; flex: none; ${version === "tablet" ? "border-right: .5pt solid #ccc" : ""} }
+.line { height: ${f.line}pt; white-space: pre }
+h2 { font: inherit; font-weight: bold; margin: 0 }
+.manual { font-size: ${f.manualFont}pt }
+.grid { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 8pt; font-size: 7pt; line-height: 9pt }
+.grid caption { text-align: left; font-weight: bold; height: 12pt }
+.grid th, .grid td { border: .4pt solid #888; height: 17pt; padding: 0 2pt }
+.grid th { font-weight: normal; text-align: left }
+</style>${body.join("")}${page(total, "trace grid (reprint this page for more)", grid(f))}</html>`;
+}

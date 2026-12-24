@@ -1,0 +1,82 @@
+import { describe, expect, test } from "bun:test";
+import { findLevel, parseListing, shownBytes, summarize } from "../scripts/paper/level";
+import { paginate, wrap } from "../scripts/paper/pages";
+
+const LISTING = `4400 <__init_stack>
+4400:  3140 0044      mov\t#0x4400, sp
+4404:  2f83           decd\tr15
+4406 .strings:
+4406: "Say \\"hi\\".\\n"
+`;
+
+describe("parseListing", () => {
+  test("labels, code and strings", () => {
+    expect(parseListing(LISTING)).toEqual([
+      { kind: "label", addr: 0x4400, bytes: "", text: "<__init_stack>" },
+      { kind: "code", addr: 0x4400, bytes: "3140 0044", text: "mov #0x4400, sp" },
+      { kind: "code", addr: 0x4404, bytes: "2f83", text: "decd r15" },
+      { kind: "label", addr: 0x4406, bytes: "", text: ".strings:" },
+      { kind: "string", addr: 0x4406, bytes: "", text: '"Say \\"hi\\".\\n"' },
+    ]);
+  });
+  test("rejects a line it doesn't understand", () => {
+    expect(() => parseListing("what is this")).toThrow("what is this");
+  });
+});
+
+test("shownBytes covers code bytes and strings", () => {
+  const mem = new Uint8Array(0x10000);
+  mem.set(Buffer.from('Say "hi".\n'), 0x4406);
+  const shown = shownBytes(parseListing(LISTING), mem);
+  expect([...shown].slice(0, 6)).toEqual([[0x4400, 0x31], [0x4401, 0x40], [0x4402, 0x00], [0x4403, 0x44], [0x4404, 0x2f], [0x4405, 0x83]]);
+  const text = [...shown].filter(([a]) => a >= 0x4406).map(([, b]) => String.fromCharCode(b)).join("");
+  expect(text).toBe('Say "hi".\n');
+});
+
+test("shownBytes ignores a string that doesn't match memory", () => {
+  const mem = new Uint8Array(0x10000).fill(0xe0, 0x4406, 0x4420);
+  expect([...shownBytes(parseListing(LISTING), mem).keys()].some((a) => a >= 0x4406)).toBe(false);
+});
+
+describe("summarize", () => {
+  test("skips shown and zero bytes, folds repeats", () => {
+    const mem = new Uint8Array(0x10000);
+    mem.set([0x31, 0x40], 0x4400);
+    mem.set([0x00, 0x44, 0x41, 0x42], 2);
+    for (let a = 0xff80; a < 0xfffe; a += 2) mem.set([0x7e, 0x44], a);
+    mem.set([0x00, 0x44], 0xfffe);
+    expect(summarize(mem, new Map([[0x4400, 0x31], [0x4401, 0x40]]))).toEqual([
+      "0002: 0044 4142  .DAB",
+      "ff80-fffd: 7e44 repeated",
+      "fffe: 0044  .D",
+    ]);
+  });
+  test("a single unshown byte next to shown ones is reported", () => {
+    const mem = new Uint8Array(0x10000);
+    mem.set([0x41, 0x05], 0x5000);
+    expect(summarize(mem, new Map([[0x5000, 0x41]]))).toEqual(["5000: 4105  A."]);
+  });
+});
+
+test("findLevel ignores case and punctuation", () => {
+  const names = ["New Orleans", "St. John's"];
+  expect(findLevel("st johns", names)).toBe("St. John's");
+  expect(findLevel("neworleans", names)).toBe("New Orleans");
+  expect(findLevel("Atlantis", names)).toBeUndefined();
+});
+
+test("wrap keeps every character and indents continuations", () => {
+  const text = '451f "' + "word ".repeat(12) + "x".repeat(40) + '"';
+  const lines = wrap(text, 30, 5);
+  expect(lines.length).toBeGreaterThan(3);
+  expect(lines.every((l) => l.length <= 30)).toBe(true);
+  expect(lines[0] + lines.slice(1).map((l) => l.slice(5)).join("")).toBe(text);
+  expect(wrap("short", 30, 5)).toEqual(["short"]);
+});
+
+test("paginate fills columns in order and keeps a label with its code", () => {
+  const line = (html: string, keep = false) => ({ html, keep });
+  const pages = paginate([line("a"), line("b"), line("L", true), line("c"), line("d")], 3, 1);
+  expect(pages.map((p) => p.map((c) => c.map((l) => l.html)))).toEqual([[["a", "b"]], [["L", "c", "d"]]]);
+  expect(paginate([line("a"), line("b"), line("c")], 1, 2).map((p) => p.length)).toEqual([2, 1]);
+});

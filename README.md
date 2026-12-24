@@ -53,6 +53,24 @@ Press `Ctrl+C` to stop it.
 - The **Progress** page shows an error offline, because the solver counts come from the site's server.
 - `bun run fixture` downloads the site again if it has been updated.
 
+## Solve on paper
+
+```sh
+bun install                  # once
+bun run paper Vladivostok
+```
+
+This writes PDFs to `paper/` (it needs Google Chrome, and no internet once the offline copy above exists):
+
+- `Vladivostok-print.pdf`: compact, black and white, US Letter, made for single-sided printing.
+- `Vladivostok-tablet.pdf`: larger, coloured text with the right half blank, for writing on in a PDF app.
+- `msp430-reference.pdf`: a one-page cheat sheet for every level, so print it once.
+
+Each level's PDF has the full disassembly with instruction bytes, the starting registers, any memory the
+disassembly doesn't show, the lock's manual, and a blank grid for tracing registers and memory. Nothing is
+explained or hinted at. Name several levels at once, put names with spaces in quotes, or use `--all`.
+Check your answers later with `bun run offline`.
+
 ## What you get
 
 ### Step backwards
@@ -202,6 +220,7 @@ bun run e2e:live      # same, against microcorruption.com
 bun run e2e:offline   # the offline site: first visit, solving and the manual with other hosts blocked
 BROWSER=firefox bun run e2e   # in Firefox (first: bunx playwright-core install firefox)
 SANDBOX=1 bun run e2e         # exercise the sandboxed-manager injection path
+bun run e2e:paper     # every level's PDFs against the site (needs poppler)
 bun e2e/shots.ts out/ # screenshots of each pane
 bun e2e/readme-shots.ts  # regenerate the README screenshots in docs/screenshots
 bun e2e/unlock.ts     # a Novosibirsk solution shows the "Door Unlocked" dialog
@@ -211,7 +230,7 @@ To develop against the dev server: run `bun run dev`, open the localhost URL abo
 **Track external edits** in Violentmonkey and install. Disable the GitHub copy while you do; if
 both are enabled, the second one to load turns itself off and says so in the browser console.
 
-The browser tests accept the site's license prompt (educational use) on the repo owner's behalf.
+The browser tests and `bun run paper` accept the site's license prompt (educational use) on the repo owner's behalf.
 The site's content is © NCC Group; the local copy is only for testing and offline use on your own computer, and is not redistributed.
 
 ### Themes
