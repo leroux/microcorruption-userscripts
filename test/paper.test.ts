@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { fileName } from "../scripts/paper";
-import { findLevel, jumpTarget, landings, levelManual, parseListing, shownBytes, summarize } from "../scripts/paper/level";
+import { findLevel, jumpTarget, landings, levelManual, linkTarget, parseListing, shownBytes, summarize } from "../scripts/paper/level";
 import { levelHtml, paginate, rowText, wrap } from "../scripts/paper/pages";
 
 const LISTING = `4400 <__init_stack>
@@ -98,7 +98,8 @@ test("the trace grid has its own page, and the text fills the pages before it", 
       const html = levelHtml({ number: 1, name: "Sydney", regs: Array(16).fill(0), rows, mem: new Uint8Array(0x10000), manual: [] }, version);
       expect(html.match(/0f43/g)!.length).toBe(n);
       const pages = html.split("<section>").slice(1);
-      const lines = pages.map((p) => p.split('<div class="line">').length - 1);
+      const lines = pages.slice(version === "tablet" ? 1 : 0).map((p) => p.split('<div class="line">').length - 1);
+      if (version === "tablet") expect(pages.shift()).toContain("Functions");
       expect(pages.map((p) => p.includes("<caption>Registers"))).toEqual(pages.map((_, i) => i === pages.length - 1));
       expect(lines.pop()).toBe(0);
       if (lines.length > 1) expect(lines.at(-1)! / lines[0]).toBeGreaterThan(0.5);
@@ -195,4 +196,41 @@ test("landings treats push pc and jmp as a call, which returns (Hollywood)", () 
 440a:  3041           ret
 `);
   expect([...landings(rows)].sort()).toEqual([0x4404, 0x440a]);
+});
+
+const LINKED = `4400 <main>
+4400:  3f40 0c44      mov	#0x440c "Hi", r15
+4404:  b012 0a44      call	#0x440a <puts>
+4408:  fb3f           jmp	$-0x8 <main+0x0>
+440a <puts>
+440a:  3041           ret
+440c .strings:
+440c: "Hi"
+`;
+
+test("linkTarget: calls, jumps and addresses the site explains", () => {
+  const rows = parseListing(LINKED);
+  const links = rows.map((r) => linkTarget(r));
+  expect(links).toEqual([
+    undefined,
+    { addr: 0x440c, from: 4, to: 16 },
+    { addr: 0x440a, from: 5, to: 19 },
+    { addr: 0x4400, from: 4, to: 20 },
+    undefined, undefined, undefined, undefined,
+  ]);
+  const [, plain] = parseListing("4400 <main>\n4400:  3f40 0c44      mov	#0x440c, r15\n");
+  expect(linkTarget(plain)).toBeUndefined();
+});
+
+test("the tablet version links calls, jumps and strings, and lists the functions; print has no links", () => {
+  const level = { number: 1, name: "Sydney", regs: Array(16).fill(0), rows: parseListing(LINKED), mem: new Uint8Array(0x10000), manual: [] };
+  const html = levelHtml(level, "tablet");
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+  const hrefs = [...html.matchAll(/<a href="#([^"]+)"/g)].map((m) => m[1]);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(hrefs.filter((h) => !ids.includes(h))).toEqual([]);
+  expect(hrefs).toContain("a440a");
+  expect(hrefs).toContain("a440c");
+  expect(html.split("<section>")[1].replace(/<[^>]+>/g, "")).toContain("&lt;puts>&lt;main> 4404");
+  expect(levelHtml(level, "print")).not.toContain("<a ");
 });

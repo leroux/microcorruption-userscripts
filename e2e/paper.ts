@@ -8,10 +8,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
 import { fileName, withSite, writeLevel } from "../scripts/paper";
-import { findLevel, hex, landings, levelManual, levelNames, numbered, paragraphs, readLevel, shownBytes, summarize, type Row } from "../scripts/paper/level";
+import { findLevel, hex, landings, levelManual, levelNames, linkTarget, numbered, paragraphs, readLevel, shownBytes, summarize, type Row } from "../scripts/paper/level";
 import { JUMPS, ONE_OPERAND, TWO_OPERAND } from "../scripts/paper/reference";
 
 let failed = 0;
+let links = 0;
 const fail = (message: string) => {
   console.log(`FAIL ${message}`);
   failed++;
@@ -94,13 +95,37 @@ await withSite(async (page, origin) => {
       const file = join(dir, fileName(level, version));
       const pages = (await $`pdftotext -raw ${file} -`.text()).split("\f").slice(0, -1).map(squash);
       const total = Number(/Pages:\s+(\d+)/.exec(await $`pdfinfo ${file}`.text())![1]);
-      const header = (n: number) => new RegExp(`^${squash(numbered(level)).replace(/\W/g, "\\$&")}([0-9a-f]{4}-[0-9a-f]{4}|tracegrid\\(reprintthispageformore\\))?${n}/${total}`);
+      const header = (n: number) => new RegExp(`^${squash(numbered(level)).replace(/\W/g, "\\$&")}([0-9a-f]{4}-[0-9a-f]{4}|tracegrid\\(reprintthispageformore\\))?(functionsgrid)?${n}/${total}`);
       pages.forEach((p, i) => !header(i + 1).test(p) && fail(`${name} ${version}: page ${i + 1} header`));
-      const body = pages.map((p, i) => p.replace(header(i + 1), "")).join("").split(GRID)[0];
+      const body = pages.map((p, i) => p.replace(header(i + 1), "")).slice(version === "tablet" ? 1 : 0).join("").split(GRID)[0];
       if (!body.startsWith(listing)) fail(`${name} ${version}: listing differs from the site`);
       if (!body.includes(rest)) fail(`${name} ${version}: memory summary missing`);
       if (!body.endsWith(squash(kept.join("")))) fail(`${name} ${version}: manual differs from the site`);
       if (!pages.at(-1)!.includes(GRID)) fail(`${name} ${version}: no trace grid`);
+
+      const linked = new Map<string, number>(); // "a4400" -> how often the PDF links to it
+      for (const [, id] of (await Bun.file(file).bytes().then((b) => Buffer.from(b).toString("latin1"))).matchAll(/\/Dest \/(\w+)/g)) linked.set(id, (linked.get(id) ?? 0) + 1);
+      if (version === "print") {
+        if (linked.size) fail(`${name} print: has links`);
+        continue;
+      }
+      const at = new Map([...(await $`pdfinfo -dests ${file}`.text()).matchAll(/^\s*(\d+) \[.*\] "(\w+)"/gm)].map((m) => [m[2], Number(m[1])]));
+      const wanted = new Map<string, number>();
+      const listed = new Set(level.rows.map((r) => r.addr));
+      const want = (a: number) => wanted.set(`a${hex(a)}`, (wanted.get(`a${hex(a)}`) ?? 0) + 1);
+      for (const r of level.rows) {
+        const t = linkTarget(r);
+        if (t && listed.has(t.addr)) want(t.addr);
+        if (r.kind === "label") want(r.addr);
+      }
+      for (const [id, n] of wanted) {
+        const page = at.get(id);
+        const text = page && pages[page - 1].replace(header(page), "");
+        if (!text || !text.includes(id.slice(1))) fail(`${name} tablet: link to ${id.slice(1)} goes to page ${page}, which doesn't have it`);
+        if ((linked.get(id) ?? 0) < n) fail(`${name} tablet: ${linked.get(id) ?? 0} of ${n} links to ${id.slice(1)}`);
+      }
+      for (const id of linked.keys()) if (!at.has(id)) fail(`${name} tablet: link to ${id} goes nowhere`);
+      links += [...linked.values()].reduce((a, b) => a + b, 0);
     }
     if (failed === before) console.log(`PASS ${summary}`);
   }
@@ -108,5 +133,6 @@ await withSite(async (page, origin) => {
   for (const o of odd) fail(`cheat sheet disagrees with ${o}`);
 });
 await rm(dir, { recursive: true });
+console.log(`${links} links in the tablet PDFs`);
 console.log(failed ? `${failed} FAILED` : "PAPER OK");
 process.exit(failed ? 1 : 0);

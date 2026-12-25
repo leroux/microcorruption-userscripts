@@ -106,6 +106,20 @@ export function jumpTarget(row: Row): number | undefined {
 }
 
 /**
+ * The address a row refers to, and where in its text: what a call, br or jump goes to, or a
+ * number that the site explains with a name or string, as in `mov #0x44b4 "Enter the password"`.
+ */
+export function linkTarget(row: Row): { addr: number; from: number; to: number } | undefined {
+  if (row.kind !== "code") return undefined;
+  const jump = jumpTarget(row);
+  if (jump !== undefined) return { addr: jump, from: row.text.indexOf(" ") + 1, to: row.text.length };
+  const m = /^(call|br) #0x([0-9a-f]+).*$/.exec(row.text);
+  if (m) return { addr: parseInt(m[2], 16), from: m[1].length + 1, to: row.text.length };
+  const known = /#0x([0-9a-f]+) (<[^>]*>|"(?:[^"\\]|\\.)*")/.exec(row.text);
+  return known ? { addr: parseInt(known[1], 16), from: known.index, to: known.index + known[0].length } : undefined;
+}
+
+/**
  * Addresses that jumps land on. The site prints some strings as instructions, and a few of
  * those look like jumps, so only code that can be reached from the start of a function counts.
  */

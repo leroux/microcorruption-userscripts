@@ -28,6 +28,8 @@ cut-off lines.
 - Memory summary (Decision 3): starting registers, plus non-zero memory the listing doesn't show.
   Repeated rows become one line, such as `ff80-fffd: 7e44 repeated`.
 - Each function starts after a blank line.
+- Tablet only: calls, jumps and the addresses the site explains link to their lines. Page 1 lists the functions
+  with links to each place that uses them, since many PDF apps have no back button; every page links to it.
 - Jumps end with the address they go to, and `>` marks the lines they land on (Decision 7). The site prints
   some strings as instructions, so only jumps reachable from the start of a function make marks.
 - The lock manual follows the listing, without the text most manuals share (Decision 8): `BOILERPLATE` in

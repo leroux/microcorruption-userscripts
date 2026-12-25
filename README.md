@@ -58,7 +58,8 @@ Press `Ctrl+C` to stop it.
 [`level-pdfs/`](level-pdfs) has every level as a PDF, numbered in the order of the site's level list (`00` is the Tutorial, `14` is Vladivostok):
 
 - [`print/`](level-pdfs/print): compact, black and white, US Letter, made for single-sided printing at 100% scale.
-- [`tablet/`](level-pdfs/tablet): larger, coloured text with the right half blank, for writing on in a PDF app.
+- [`tablet/`](level-pdfs/tablet): larger, coloured text with the right half blank, for writing on in a PDF app. Tap a call, jump or
+  string address to go to it. Page 1 lists the functions and where each is used; every page links back to it.
 - [`msp430-reference.pdf`](level-pdfs/msp430-reference.pdf): a one-page cheat sheet for every level, so print it once.
 
 Each level's PDF has the full disassembly with instruction bytes, the starting registers, any memory the
