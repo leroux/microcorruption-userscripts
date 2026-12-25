@@ -32,8 +32,9 @@ cut-off lines.
   some strings as instructions, so only jumps reachable from the start of a function make marks.
 - The lock manual follows the listing, without the text most manuals share (Decision 8): `BOILERPLATE` in
   `scripts/paper/level.ts` lists what is left out. `SHOW_LEFT_OUT=1 bun run e2e:paper` prints it per level.
-- The last page is a blank grid: register columns and 16-byte memory rows with empty addresses. When the
-  text would leave its last page less than half full, that text goes above the grid, so no page is nearly empty.
+- The last page is a blank grid: register columns and 16-byte memory rows with empty addresses. It has
+  no other text, so it can be reprinted alone. Line spacing varies by level so that no page before it is nearly
+  empty: the text takes as few pages as the tightest spacing allows, then spreads out to fill them.
 - Each page shows the level number and name, page number and address range. Pages are designed for single-sided
   printing, and nothing depends on seeing two pages together.
 
