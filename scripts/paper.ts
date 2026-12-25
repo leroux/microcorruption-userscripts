@@ -2,19 +2,19 @@
  * Makes PDFs of levels for solving away from the debugger:
  *   bun run paper Vladivostok            one level (or several; quote names with spaces)
  *   bun run paper --all                  every level
- * Writes print/<level>-print.pdf, tablet/<level>-tablet.pdf and msp430-reference.pdf to level-pdfs/.
+ * Writes print/<number>-<level>-print.pdf, tablet/<number>-<level>-tablet.pdf and msp430-reference.pdf to level-pdfs/.
  */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { mirrorSite, missingFiles } from "../e2e/fixture";
 import { serveOffline } from "./offline";
-import { findLevel, levelNames, readLevel, type Level } from "./paper/level";
+import { findLevel, levelNames, numbered, readLevel, type Level } from "./paper/level";
 import { levelHtml, type Version } from "./paper/pages";
 import { referenceHtml } from "./paper/reference";
 
 export const PAPER_DIR = join(import.meta.dir, "../level-pdfs");
-export const fileName = (level: string, version: Version) => `${version}/${level.replace(/['.]/g, "").replace(/[^A-Za-z0-9]+/g, "-")}-${version}.pdf`;
+export const fileName = (level: Pick<Level, "number" | "name">, version: Version) => `${version}/${numbered(level).replace(/['.]/g, "").replace(/[^A-Za-z0-9]+/g, "-")}-${version}.pdf`;
 
 /** Print HTML made of one <section> per page; throws rather than write a page with something cut off. */
 async function writePdf(page: Page, html: string, file: string): Promise<number> {
@@ -61,7 +61,7 @@ export async function withSite<T>(use: (page: Page, origin: string) => Promise<T
 export async function writeLevel(out: Page, level: Level, dir = PAPER_DIR): Promise<string> {
   const counts: string[] = [];
   for (const version of ["print", "tablet"] as const) {
-    const file = fileName(level.name, version);
+    const file = fileName(level, version);
     counts.push(`${file} (${await writePdf(out, levelHtml(level, version), join(dir, file))} pages)`);
   }
   return counts.join(", ");
@@ -84,7 +84,7 @@ if (import.meta.main) {
       return false;
     }
     const out = await page.context().newPage();
-    for (const name of wanted) console.log(await writeLevel(out, await readLevel(page, origin, name!)));
+    for (const name of wanted) console.log(await writeLevel(out, await readLevel(page, origin, name!, names.indexOf(name!))));
     await writePdf(out, referenceHtml(), join(PAPER_DIR, "msp430-reference.pdf"));
     console.log("msp430-reference.pdf (print once, for every level)");
     console.log(`Saved in ${PAPER_DIR}`);

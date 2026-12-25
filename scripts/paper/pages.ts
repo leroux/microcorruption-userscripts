@@ -6,7 +6,7 @@
 import { tokenize } from "../../src/ui/asm";
 import { PALETTES } from "../../src/ui/palettes";
 import type { Role } from "../../src/ui/theme";
-import { hex, shownBytes, summarize, type Level, type Row } from "./level";
+import { hex, numbered, shownBytes, summarize, type Level, type Row } from "./level";
 
 export interface Line {
   html: string;
@@ -152,13 +152,13 @@ export function levelHtml(level: Level, version: Version): string {
   const pages = paginate(lines, perColumn, f.columns);
   const total = pages.length + 1;
   const page = (n: number, about: string, body: string) =>
-    `<section><header><b>${escapeHtml(level.name)}</b><span>${about}</span><span>${n}/${total}</span></header>${body}</section>`;
+    `<section><header><b>${escapeHtml(numbered(level))}</b><span>${about}</span><span>${n}/${total}</span></header>${body}</section>`;
   const body = pages.map((cols, i) => {
     const addrs = cols.flat().flatMap((l) => (l.addr === undefined ? [] : [l.addr]));
     const about = addrs.length ? `${hex(addrs[0])}-${hex(addrs.at(-1)!)}` : "";
     return page(i + 1, about, `<main>${cols.map((c) => `<div class="col">${c.map((l) => `<div class="line">${l.html}</div>`).join("")}</div>`).join("")}</main>`);
   });
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><title>${escapeHtml(level.name)}</title><style>
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><title>${escapeHtml(numbered(level))}</title><style>
 @page { size: ${f.width}pt ${f.height}pt; margin: 0 }
 * { box-sizing: border-box }
 body { margin: 0; color: #000; font: ${f.font}pt/${f.line}pt ${FONT}; font-variant-ligatures: none }

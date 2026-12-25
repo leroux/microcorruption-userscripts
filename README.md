@@ -55,7 +55,7 @@ Press `Ctrl+C` to stop it.
 
 ## Solve on paper
 
-[`level-pdfs/`](level-pdfs) has every level as a PDF:
+[`level-pdfs/`](level-pdfs) has every level as a PDF, numbered in the order of the site's level list (`00` is the Tutorial, `14` is Vladivostok):
 
 - [`print/`](level-pdfs/print): compact, black and white, US Letter, made for single-sided printing at 100% scale.
 - [`tablet/`](level-pdfs/tablet): larger, coloured text with the right half blank, for writing on in a PDF app.

@@ -10,6 +10,8 @@ export interface Row {
 }
 
 export interface Level {
+  /** Position on the site's map page, from 0 (Tutorial); the site itself shows no numbers. */
+  number: number;
   name: string;
   /** r0-r15 before the first instruction. */
   regs: number[];
@@ -19,6 +21,9 @@ export interface Level {
   /** The lock's user manual, line by line; empty if the level has none. */
   manual: string[];
 }
+
+/** "14 Vladivostok" */
+export const numbered = (level: Pick<Level, "number" | "name">) => `${String(level.number).padStart(2, "0")} ${level.name}`;
 
 export const hex = (n: number) => n.toString(16).padStart(4, "0");
 
@@ -98,7 +103,7 @@ const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 export const findLevel = (query: string, names: string[]) => names.find((n) => plain(n) === plain(query));
 
-/** Level names from the site's map page. */
+/** Level names from the site's map page, in its order: a level's index is its number. */
 export async function levelNames(page: Page, origin: string): Promise<string[]> {
   await page.goto(`${origin}/map`);
   await page.waitForSelector('a[href^="/debugger/"]');
@@ -106,7 +111,7 @@ export async function levelNames(page: Page, origin: string): Promise<string[]> 
   return [...new Set(hrefs.map((h) => decodeURIComponent(h.slice("/debugger/".length))))];
 }
 
-export async function readLevel(page: Page, origin: string, name: string): Promise<Level> {
+export async function readLevel(page: Page, origin: string, name: string, number: number): Promise<Level> {
   await page.goto(`${origin}/debugger/${encodeURIComponent(name)}`);
   await page.waitForFunction(() => /\nLive Memory Dump\n/.test(document.body.innerText));
   const raw = await page.evaluate(() => {
@@ -126,5 +131,5 @@ export async function readLevel(page: Page, origin: string, name: string): Promi
     .filter((l, i, all) => l || all[i - 1]); // one blank line at a time
   while (manual.length && !manual.at(-1)) manual.pop();
   while (manual.length && !manual[0]) manual.shift();
-  return { name, regs: raw.regs, rows: parseListing(listing), mem: Uint8Array.from(Buffer.from(raw.mem, "base64")), manual };
+  return { number, name, regs: raw.regs, rows: parseListing(listing), mem: Uint8Array.from(Buffer.from(raw.mem, "base64")), manual };
 }

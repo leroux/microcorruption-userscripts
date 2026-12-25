@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
 import { fileName, withSite, writeLevel } from "../scripts/paper";
-import { hex, levelNames, readLevel, shownBytes, summarize, type Row } from "../scripts/paper/level";
+import { findLevel, hex, levelNames, numbered, readLevel, shownBytes, summarize, type Row } from "../scripts/paper/level";
 import { rowText } from "../scripts/paper/pages";
 import { JUMPS, ONE_OPERAND, TWO_OPERAND } from "../scripts/paper/reference";
 
@@ -37,12 +37,15 @@ const byteForm = (word: number) => (word & 0x40) !== 0;
 
 const dir = await mkdtemp(join(tmpdir(), "mc-paper-"));
 await withSite(async (page, origin) => {
-  const names = process.argv[2] ? [process.argv[2]] : await levelNames(page, origin);
+  const all = await levelNames(page, origin);
+  const only = process.argv[2] && findLevel(process.argv[2], all);
+  if (process.argv[2] && !only) throw new Error(`No level called ${process.argv[2]}`);
+  const names = only ? [only] : all;
   const out = await page.context().newPage();
   const odd = new Set<string>();
   for (const name of names) {
     const before = failed;
-    const level = await readLevel(page, origin, name);
+    const level = await readLevel(page, origin, name, all.indexOf(name));
     const shown = shownBytes(level.rows, level.mem);
 
     for (const [a, b] of shown) if (level.mem[a] !== b) fail(`${name}: listing says ${b.toString(16)} at ${hex(a)}, memory has ${level.mem[a].toString(16)}`);
@@ -71,16 +74,17 @@ await withSite(async (page, origin) => {
     const listing = squash(level.rows.map(rowText).join(""));
     const rest = squash(summarize(level.mem, shown).join(""));
     for (const version of ["print", "tablet"] as const) {
-      const file = join(dir, fileName(name, version));
+      const file = join(dir, fileName(level, version));
       const pages = (await $`pdftotext -raw ${file} -`.text()).split("\f").slice(0, -1).map(squash);
       const total = Number(/Pages:\s+(\d+)/.exec(await $`pdfinfo ${file}`.text())![1]);
-      const header = (n: number) => new RegExp(`^${squash(name).replace(/\W/g, "\\$&")}([0-9a-f]{4}-[0-9a-f]{4})?${n}/${total}`);
+      const header = (n: number) => new RegExp(`^${squash(numbered(level)).replace(/\W/g, "\\$&")}([0-9a-f]{4}-[0-9a-f]{4})?${n}/${total}`);
       pages.forEach((p, i) => i < total - 1 && !header(i + 1).test(p) && fail(`${name} ${version}: page ${i + 1} header`));
       const body = pages.slice(0, -1).map((p, i) => p.replace(header(i + 1), "")).join("");
       if (!body.startsWith(listing)) fail(`${name} ${version}: listing differs from the site`);
       if (!body.includes(rest)) fail(`${name} ${version}: memory summary missing`);
       if (!body.endsWith(squash(level.manual.join("")))) fail(`${name} ${version}: manual differs from the site`);
       if (!pages.at(-1)!.includes("Registers")) fail(`${name} ${version}: no trace grid`);
+      if (!pages.at(-1)!.startsWith(squash(numbered(level)))) fail(`${name} ${version}: trace grid header`);
     }
     if (failed === before) console.log(`PASS ${summary}`);
   }

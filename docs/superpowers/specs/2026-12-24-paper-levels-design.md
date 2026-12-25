@@ -17,8 +17,8 @@ cut-off lines.
 
 | File | Contents |
 |---|---|
-| `print/Vladivostok-print.pdf` | Letter portrait, black and white: listing, memory summary, lock manual, blank grid |
-| `tablet/Vladivostok-tablet.pdf` | The same content in landscape, with larger text and blank space on the right |
+| `print/14-Vladivostok-print.pdf` | Letter portrait, black and white: listing, memory summary, lock manual, blank grid |
+| `tablet/14-Vladivostok-tablet.pdf` | The same content in landscape, with larger text and blank space on the right |
 | `msp430-reference.pdf` | One-page cheat sheet, the same for every level |
 
 ## Print version

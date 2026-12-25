@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { fileName } from "../scripts/paper";
 import { findLevel, parseListing, shownBytes, summarize } from "../scripts/paper/level";
-import { paginate, wrap } from "../scripts/paper/pages";
+import { levelHtml, paginate, wrap } from "../scripts/paper/pages";
 
 const LISTING = `4400 <__init_stack>
 4400:  3140 0044      mov\t#0x4400, sp
@@ -79,4 +80,13 @@ test("paginate fills columns in order and keeps a label with its code", () => {
   const pages = paginate([line("a"), line("b"), line("L", true), line("c"), line("d")], 3, 1);
   expect(pages.map((p) => p.map((c) => c.map((l) => l.html)))).toEqual([[["a", "b"]], [["L", "c", "d"]]]);
   expect(paginate([line("a"), line("b"), line("c")], 1, 2).map((p) => p.length)).toEqual([2, 1]);
+});
+
+test("the level number leads the file name, the title and every page header", () => {
+  const level = { number: 1, name: "St. John's", regs: Array(16).fill(0), rows: parseListing(LISTING), mem: new Uint8Array(0x10000), manual: [] };
+  expect(fileName(level, "print")).toBe("print/01-St-Johns-print.pdf");
+  expect(fileName({ number: 14, name: "Cold Lake" }, "tablet")).toBe("tablet/14-Cold-Lake-tablet.pdf");
+  const html = levelHtml(level, "print");
+  expect(html).toContain("<title>01 St. John's</title>");
+  expect(html.match(/<header><b>01 St\. John's<\/b>/g)?.length).toBe(html.match(/<section>/g)!.length);
 });
