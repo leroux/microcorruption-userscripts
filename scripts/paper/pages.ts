@@ -32,6 +32,8 @@ interface Format {
 }
 
 const HEADER = 14;
+/** Space between the end of the text and a trace grid below it. */
+const GRID_GAP = 10;
 export const FORMATS: Record<Version, Format> = {
   print: { width: 612, height: 792, margin: 26, columns: 2, gap: 14, column: 273, font: 7, line: 8.05, manualFont: 6.3 },
   tablet: { width: 792, height: 612, margin: 28, columns: 1, gap: 0, column: 370, font: 10, line: 13, manualFont: 8.6 },
@@ -125,14 +127,13 @@ function memoryLines(level: Level, width: number): Line[] {
   ];
 }
 
-/** Blank tables for tracing: registers after each step, and memory. */
-function grid(f: Format): string {
+/** Blank tables for tracing: registers after each step, and memory. Fills `available` points of height. */
+function grid(available: number): string {
   const rows = (n: number, cells: number, first = "") => `<tr>${first}${"<td></td>".repeat(cells)}</tr>`.repeat(n);
-  const available = f.height - 2 * f.margin - HEADER;
-  const height = 17;
-  const regRows = f.height > f.width ? 12 : 9;
-  // two header rows, two captions and the space between the tables
-  const memRows = Math.floor((available - 40) / height) - regRows - 2;
+  // less two header rows, two captions and the space between the tables
+  const total = Math.floor((available - 40) / 17) - 2;
+  const regRows = Math.round(total * 0.32);
+  const memRows = total - regRows;
   return `<table class="grid"><caption>Registers</caption>
 <tr><th style="width:16%">after</th>${["pc", "sp", "sr", ...REGS.slice(4)].map((r) => `<th>${r}</th>`).join("")}</tr>${rows(regRows, 16)}</table>
 <table class="grid"><caption>Memory</caption>
@@ -150,14 +151,31 @@ export function levelHtml(level: Level, version: Version): string {
     ...level.manual.map((l) => ({ html: `<span class="manual">${escapeHtml(l)}</span>` })),
   ];
   const pages = paginate(lines, perColumn, f.columns);
+  // A last page less than half full is spread over the columns and shares its page with the trace grid.
+  let tail: Line[][] = [];
+  if (pages.at(-1)!.flat().length <= (perColumn * f.columns) / 2) {
+    const rest = pages.pop()!.flat();
+    let rows = Math.ceil(rest.length / f.columns);
+    while (paginate(rest, rows, f.columns).length > 1) rows++;
+    tail = paginate(rest, rows, f.columns)[0];
+  }
+  const tailHeight = Math.max(0, ...tail.map((c) => c.length)) * f.line;
   const total = pages.length + 1;
   const page = (n: number, about: string, body: string) =>
     `<section><header><b>${escapeHtml(numbered(level))}</b><span>${about}</span><span>${n}/${total}</span></header>${body}</section>`;
-  const body = pages.map((cols, i) => {
+  const range = (cols: Line[][]) => {
     const addrs = cols.flat().flatMap((l) => (l.addr === undefined ? [] : [l.addr]));
-    const about = addrs.length ? `${hex(addrs[0])}-${hex(addrs.at(-1)!)}` : "";
-    return page(i + 1, about, `<main>${cols.map((c) => `<div class="col">${c.map((l) => `<div class="line">${l.html}</div>`).join("")}</div>`).join("")}</main>`);
-  });
+    return addrs.length ? `${hex(addrs[0])}-${hex(addrs.at(-1)!)}` : "";
+  };
+  const columns = (cols: Line[][], height: number) =>
+    `<main style="height: ${height}pt">${cols.map((c) => `<div class="col">${c.map((l) => `<div class="line">${l.html}</div>`).join("")}</div>`).join("")}</main>`;
+  const space = f.height - 2 * f.margin - HEADER;
+  const body = pages.map((cols, i) => page(i + 1, range(cols), columns(cols, space)));
+  body.push(
+    tail.length
+      ? page(total, range(tail), columns(tail, tailHeight + GRID_GAP) + grid(space - tailHeight - GRID_GAP))
+      : page(total, "trace grid (reprint this page for more)", grid(space)),
+  );
   return `<!doctype html><html lang="en"><meta charset="utf-8"><title>${escapeHtml(numbered(level))}</title><style>
 @page { size: ${f.width}pt ${f.height}pt; margin: 0 }
 * { box-sizing: border-box }
@@ -165,7 +183,7 @@ body { margin: 0; color: #000; font: ${f.font}pt/${f.line}pt ${FONT}; font-varia
 section { width: ${f.width}pt; height: ${f.height}pt; padding: ${f.margin}pt; overflow: hidden; break-after: page }
 section:last-child { break-after: auto }
 header { height: ${HEADER}pt; display: flex; justify-content: space-between; font-size: 7pt; line-height: 9pt }
-main { display: flex; gap: ${f.gap}pt; height: ${f.height - 2 * f.margin - HEADER}pt }
+main { display: flex; gap: ${f.gap}pt }
 .col { width: ${f.column}pt; flex: none; ${version === "tablet" ? "border-right: .5pt solid #ccc" : ""} }
 .line { height: ${f.line}pt; white-space: pre }
 h2 { font: inherit; font-weight: bold; margin: 0 }
@@ -174,5 +192,5 @@ h2 { font: inherit; font-weight: bold; margin: 0 }
 .grid caption { text-align: left; font-weight: bold; height: 12pt }
 .grid th, .grid td { border: .4pt solid #888; height: 17pt; padding: 0 2pt }
 .grid th { font-weight: normal; text-align: left }
-</style>${body.join("")}${page(total, "trace grid (reprint this page for more)", grid(f))}</html>`;
+</style>${body.join("")}</html>`;
 }

@@ -18,6 +18,8 @@ const fail = (message: string) => {
   failed++;
 };
 const squash = (s: string) => s.replace(/\s+/g, "");
+/** How the trace grid starts, on the last page. */
+const GRID = "Registersafterpcspsrr04";
 
 /** Shorthand mnemonics -> the instruction the cheat sheet says they stand for. */
 const REAL: Record<string, string> = {
@@ -77,14 +79,13 @@ await withSite(async (page, origin) => {
       const file = join(dir, fileName(level, version));
       const pages = (await $`pdftotext -raw ${file} -`.text()).split("\f").slice(0, -1).map(squash);
       const total = Number(/Pages:\s+(\d+)/.exec(await $`pdfinfo ${file}`.text())![1]);
-      const header = (n: number) => new RegExp(`^${squash(numbered(level)).replace(/\W/g, "\\$&")}([0-9a-f]{4}-[0-9a-f]{4})?${n}/${total}`);
-      pages.forEach((p, i) => i < total - 1 && !header(i + 1).test(p) && fail(`${name} ${version}: page ${i + 1} header`));
-      const body = pages.slice(0, -1).map((p, i) => p.replace(header(i + 1), "")).join("");
+      const header = (n: number) => new RegExp(`^${squash(numbered(level)).replace(/\W/g, "\\$&")}([0-9a-f]{4}-[0-9a-f]{4}|tracegrid\\(reprintthispageformore\\))?${n}/${total}`);
+      pages.forEach((p, i) => !header(i + 1).test(p) && fail(`${name} ${version}: page ${i + 1} header`));
+      const body = pages.map((p, i) => p.replace(header(i + 1), "")).join("").split(GRID)[0];
       if (!body.startsWith(listing)) fail(`${name} ${version}: listing differs from the site`);
       if (!body.includes(rest)) fail(`${name} ${version}: memory summary missing`);
       if (!body.endsWith(squash(level.manual.join("")))) fail(`${name} ${version}: manual differs from the site`);
-      if (!pages.at(-1)!.includes("Registers")) fail(`${name} ${version}: no trace grid`);
-      if (!pages.at(-1)!.startsWith(squash(numbered(level)))) fail(`${name} ${version}: trace grid header`);
+      if (!pages.at(-1)!.includes(GRID)) fail(`${name} ${version}: no trace grid`);
     }
     if (failed === before) console.log(`PASS ${summary}`);
   }

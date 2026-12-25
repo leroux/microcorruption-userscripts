@@ -90,3 +90,23 @@ test("the level number leads the file name, the title and every page header", ()
   expect(html).toContain("<title>01 St. John's</title>");
   expect(html.match(/<header><b>01 St\. John's<\/b>/g)?.length).toBe(html.match(/<section>/g)!.length);
 });
+
+test("a last page less than half full shares its page with the trace grid", () => {
+  for (const version of ["print", "tablet"] as const) {
+    const shared = new Set<boolean>();
+    for (let n = 1; n < 400; n += 7) {
+      const rows = Array.from({ length: n }, (_, i) => ({ kind: "code" as const, addr: 0x4400 + 2 * i, bytes: "0f43", text: "clr r15" }));
+      const html = levelHtml({ number: 1, name: "Sydney", regs: Array(16).fill(0), rows, mem: new Uint8Array(0x10000), manual: [] }, version);
+      expect(html.match(/0f43/g)!.length).toBe(n);
+      const pages = html.split("<section>").slice(1);
+      const lines = pages.map((p) => p.split('<div class="line">').length - 1);
+      const full = version === "print" ? 180 : 41;
+      expect(pages.filter((p) => p.includes("<caption>Registers")).length).toBe(1);
+      expect(pages.at(-1)).toContain("<caption>Registers");
+      for (const l of lines.slice(0, -1)) expect(l).toBeGreaterThan(full / 2);
+      expect(lines.at(-1)!).toBeLessThanOrEqual(full / 2);
+      shared.add(lines.at(-1)! > 0);
+    }
+    expect(shared).toEqual(new Set([true, false]));
+  }
+});

@@ -28,9 +28,9 @@ cut-off lines.
 - Memory summary (Decision 3): starting registers, plus non-zero memory the listing doesn't show.
   Repeated rows become one line, such as `ff80-fffd: 7e44 repeated`.
 - The lock manual starts in the space left after the listing.
-- The last page is a blank grid: register columns and 16-byte memory rows with empty addresses. It can be
-  reprinted alone.
-- Each page shows the level name, page number and address range. Pages are designed for single-sided
+- The last page is a blank grid: register columns and 16-byte memory rows with empty addresses. When the
+  text would leave its last page less than half full, that text goes above the grid, so no page is nearly empty.
+- Each page shows the level number and name, page number and address range. Pages are designed for single-sided
   printing, and nothing depends on seeing two pages together.
 
 ## Tablet version
