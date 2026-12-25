@@ -62,3 +62,21 @@
 
 **Choice:** All 25 levels committed, in `level-pdfs/`
 **Rationale:** Requested by the user after the Vladivostok PDFs were done.
+
+## Decision 7: Reading the code on paper
+
+**Options considered:**
+- Add each jump's destination address, mark the lines jumps land on, and put a blank line before each function
+- Keep the listing exactly as the site prints it
+
+**Choice:** All three additions
+**Rationale:** Not stated; it was the recommended option.
+
+## Decision 8: Lock manuals
+
+**Options considered:**
+- The full manual in every level
+- Only the parts that are specific to the level
+
+**Choice:** Only the specific parts
+**Rationale:** The manuals are very repetitive.

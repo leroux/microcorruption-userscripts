@@ -62,8 +62,10 @@ Press `Ctrl+C` to stop it.
 - [`msp430-reference.pdf`](level-pdfs/msp430-reference.pdf): a one-page cheat sheet for every level, so print it once.
 
 Each level's PDF has the full disassembly with instruction bytes, the starting registers, any memory the
-disassembly doesn't show, the lock's manual, and a blank grid for tracing registers and memory. Nothing is
-explained or hinted at. Check your answers later with `bun run offline`.
+disassembly doesn't show, the parts of the lock's manual that are specific to the level, and a blank grid for
+tracing registers and memory. Jumps end with the address they go to (`→ 4416`), and `>` marks the lines they
+land on. Nothing is explained or hinted at beyond what the site says. Check your answers later with
+`bun run offline`, which also has the full manuals.
 
 To make them again (needs Google Chrome, and no internet once the offline copy above exists):
 

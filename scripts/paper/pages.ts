@@ -6,12 +6,14 @@
 import { tokenize } from "../../src/ui/asm";
 import { PALETTES } from "../../src/ui/palettes";
 import type { Role } from "../../src/ui/theme";
-import { hex, numbered, shownBytes, summarize, type Level, type Row } from "./level";
+import { hex, jumpTarget, landings, levelManual, numbered, shownBytes, summarize, type Level, type Row } from "./level";
 
 export interface Line {
   html: string;
   /** Must not be the last line of a column (a label belongs with its code). */
   keep?: boolean;
+  /** Blank line that separates blocks; left out at the top of a column. */
+  gap?: boolean;
   addr?: number;
 }
 
@@ -28,15 +30,14 @@ interface Format {
   column: number;
   font: number;
   line: number;
-  manualFont: number;
 }
 
 const HEADER = 14;
 /** Space between the end of the text and a trace grid below it. */
 const GRID_GAP = 10;
 export const FORMATS: Record<Version, Format> = {
-  print: { width: 612, height: 792, margin: 26, columns: 2, gap: 14, column: 273, font: 7, line: 8.05, manualFont: 6.3 },
-  tablet: { width: 792, height: 612, margin: 28, columns: 1, gap: 0, column: 370, font: 10, line: 13, manualFont: 8.6 },
+  print: { width: 612, height: 792, margin: 26, columns: 2, gap: 14, column: 273, font: 7, line: 8.05 },
+  tablet: { width: 792, height: 612, margin: 28, columns: 1, gap: 0, column: 370, font: 10, line: 13 },
 };
 /** Character width of the monospace fonts below, relative to their size. */
 const CHAR = 0.6022;
@@ -65,6 +66,7 @@ export function paginate(lines: Line[], perColumn: number, columns: number): Lin
   const cols: Line[][] = [[]];
   for (const line of lines) {
     let col = cols.at(-1)!;
+    if (line.gap && col.length % perColumn === 0) continue;
     if (col.length === perColumn) {
       const held: Line[] = [];
       while (col.length > 1 && col.at(-1)!.keep) held.unshift(col.pop()!);
@@ -89,20 +91,29 @@ function colour(line: string): string {
   return html + escapeHtml(line.slice(at));
 }
 
-/** A listing row as plain text: address, bytes, instruction. */
-export function rowText(row: Row): string {
-  if (row.kind !== "code") return `${hex(row.addr)} ${row.text}`;
-  return `${hex(row.addr)} ${row.bytes.padEnd(14)} ${row.text}`;
+/** Characters before a row's instruction, and before a string or label. */
+const CODE_START = 21;
+const TEXT_START = 6;
+
+/**
+ * A listing row as plain text: address, bytes, instruction. Jumps end with the address
+ * they go to, and ">" marks the rows in `targets`, which jumps land on.
+ */
+export function rowText(row: Row, targets: Set<number>): string {
+  if (row.kind !== "code") return ` ${hex(row.addr)} ${row.text}`;
+  const target = jumpTarget(row);
+  return `${targets.has(row.addr) ? ">" : " "}${hex(row.addr)} ${row.bytes.padEnd(14)} ${row.text}${target === undefined ? "" : ` \u2192 ${hex(target)}`}`;
 }
 
-function rowLines(row: Row, width: number, version: Version): Line[] {
-  if (row.kind === "label") return [{ html: `<h2>${escapeHtml(rowText(row))}</h2>`, keep: true, addr: row.addr }];
-  const lines = wrap(rowText(row), width, row.kind === "code" ? 20 : 5);
+function rowLines(row: Row, targets: Set<number>, width: number, version: Version): Line[] {
+  const text = rowText(row, targets);
+  if (row.kind === "label") return [{ html: "", gap: true }, { html: `<h2>${escapeHtml(text)}</h2>`, keep: true, addr: row.addr }];
+  const split = row.kind === "code" ? CODE_START : TEXT_START;
+  const lines = wrap(text, width, split);
   return lines.map((l, i) => {
     let html = escapeHtml(l);
     if (version === "tablet") {
       // colour the instruction on its own: the site's listing format is what tokenize knows
-      const split = row.kind === "code" ? 20 : 5;
       const insn = row.kind === "code" ? colour(l.slice(split)) : `<span style="color:${PALETTES.light["syn-str"]}">${escapeHtml(l.slice(split))}</span>`;
       html = `<span style="color:${PALETTES.light["syn-addr"]}">${escapeHtml(l.slice(0, split))}</span>${insn}`;
     }
@@ -121,9 +132,22 @@ function memoryLines(level: Level, width: number): Line[] {
     "Everything else is 0000.",
   ];
   return [
-    { html: "" },
+    { html: "", gap: true },
     { html: "<h2>At the start</h2>", keep: true },
     ...text.flatMap((t) => wrap(t, width, 6).map((l) => ({ html: escapeHtml(l) }))),
+  ];
+}
+
+function manualLines(level: Level, width: number): Line[] {
+  const { lock, paragraphs } = levelManual(level.name, level.manual);
+  if (!paragraphs.length) return [];
+  return [
+    { html: "", gap: true },
+    { html: `<h2>From the manual of the ${escapeHtml(lock)}</h2>`, keep: true },
+    ...paragraphs.flatMap((p, i) => [
+      ...(i && !p.startsWith("- ") ? [{ html: "", gap: true }] : []),
+      ...wrap(p, width, p.startsWith("- ") ? 2 : 0).map((l) => ({ html: escapeHtml(l) })),
+    ]),
   ];
 }
 
@@ -144,17 +168,18 @@ export function levelHtml(level: Level, version: Version): string {
   const f = FORMATS[version];
   const width = Math.floor(f.column / (f.font * CHAR));
   const perColumn = Math.floor((f.height - 2 * f.margin - HEADER) / f.line);
+  const targets = landings(level.rows);
   const lines: Line[] = [
-    ...level.rows.flatMap((r) => rowLines(r, width, version)),
+    ...level.rows.flatMap((r) => rowLines(r, targets, width, version)),
     ...memoryLines(level, width),
-    ...(level.manual.length ? [{ html: "" }, { html: "<h2>Lock manual</h2>", keep: true }] : []),
-    ...level.manual.map((l) => ({ html: `<span class="manual">${escapeHtml(l)}</span>` })),
+    ...manualLines(level, width),
   ];
   const pages = paginate(lines, perColumn, f.columns);
   // A last page less than half full is spread over the columns and shares its page with the trace grid.
   let tail: Line[][] = [];
-  if (pages.at(-1)!.flat().length <= (perColumn * f.columns) / 2) {
-    const rest = pages.pop()!.flat();
+  const rest = lines.slice(lines.indexOf(pages.at(-1)![0][0]));
+  if (rest.length <= (perColumn * f.columns) / 2) {
+    pages.pop();
     let rows = Math.ceil(rest.length / f.columns);
     while (paginate(rest, rows, f.columns).length > 1) rows++;
     tail = paginate(rest, rows, f.columns)[0];
@@ -187,7 +212,6 @@ main { display: flex; gap: ${f.gap}pt }
 .col { width: ${f.column}pt; flex: none; ${version === "tablet" ? "border-right: .5pt solid #ccc" : ""} }
 .line { height: ${f.line}pt; white-space: pre }
 h2 { font: inherit; font-weight: bold; margin: 0 }
-.manual { font-size: ${f.manualFont}pt }
 .grid { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 8pt; font-size: 7pt; line-height: 9pt }
 .grid caption { text-align: left; font-weight: bold; height: 12pt }
 .grid th, .grid td { border: .4pt solid #888; height: 17pt; padding: 0 2pt }

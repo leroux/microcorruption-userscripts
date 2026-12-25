@@ -27,7 +27,11 @@ cut-off lines.
   Nothing is folded or left out. Vladivostok's listing measured 4 pages.
 - Memory summary (Decision 3): starting registers, plus non-zero memory the listing doesn't show.
   Repeated rows become one line, such as `ff80-fffd: 7e44 repeated`.
-- The lock manual starts in the space left after the listing.
+- Each function starts after a blank line.
+- Jumps end with the address they go to, and `>` marks the lines they land on (Decision 7). The site prints
+  some strings as instructions, so only jumps reachable from the start of a function make marks.
+- The lock manual follows the listing, without the text most manuals share (Decision 8): `BOILERPLATE` in
+  `scripts/paper/level.ts` lists what is left out. `SHOW_LEFT_OUT=1 bun run e2e:paper` prints it per level.
 - The last page is a blank grid: register columns and 16-byte memory rows with empty addresses. When the
   text would leave its last page less than half full, that text goes above the grid, so no page is nearly empty.
 - Each page shows the level number and name, page number and address range. Pages are designed for single-sided

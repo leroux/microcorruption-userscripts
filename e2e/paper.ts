@@ -8,8 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
 import { fileName, withSite, writeLevel } from "../scripts/paper";
-import { findLevel, hex, levelNames, numbered, readLevel, shownBytes, summarize, type Row } from "../scripts/paper/level";
-import { rowText } from "../scripts/paper/pages";
+import { findLevel, hex, landings, levelManual, levelNames, numbered, paragraphs, readLevel, shownBytes, summarize, type Row } from "../scripts/paper/level";
 import { JUMPS, ONE_OPERAND, TWO_OPERAND } from "../scripts/paper/reference";
 
 let failed = 0;
@@ -35,6 +34,9 @@ function fromSheet(row: Row): string[] {
   return TWO_OPERAND.filter(([op]) => op === (word >> 12).toString(16)).map((o) => o[1]);
 }
 const firstWord = (row: Row) => parseInt(row.bytes.slice(2, 4) + row.bytes.slice(0, 2), 16);
+/** Where a jump goes according to its encoding: a signed 10-bit word offset from the next instruction. */
+const encodedTarget = (row: Row) => (row.addr + 2 + 2 * (((firstWord(row) & 0x3ff) ^ 0x200) - 0x200)) & 0xffff;
+const isJump = (row: Row) => row.kind === "code" && /^j/.test(row.text);
 const byteForm = (word: number) => (word & 0x40) !== 0;
 
 const dir = await mkdtemp(join(tmpdir(), "mc-paper-"));
@@ -45,6 +47,8 @@ await withSite(async (page, origin) => {
   const names = only ? [only] : all;
   const out = await page.context().newPage();
   const odd = new Set<string>();
+  /** Manual text the PDFs leave out -> levels it is in. */
+  const left = new Map<string, string[]>();
   for (const name of names) {
     const before = failed;
     const level = await readLevel(page, origin, name, all.indexOf(name));
@@ -73,7 +77,18 @@ await withSite(async (page, origin) => {
     }
 
     const summary = await writeLevel(out, level, dir);
-    const listing = squash(level.rows.map(rowText).join(""));
+    const encoded = new Set(level.rows.filter(isJump).map(encodedTarget));
+    const targets = landings(level.rows);
+    for (const t of targets) if (!encoded.has(t)) fail(`${name}: no jump goes to ${hex(t)}`);
+    const unmarked = level.rows.filter((r) => r.kind === "code" && encoded.has(r.addr) && !targets.has(r.addr));
+    if (unmarked.length && process.env.SHOW_LEFT_OUT) console.log(`not marked in ${name}: ${unmarked.map((r) => hex(r.addr)).join(" ")}`);
+    const listing = squash(
+      level.rows
+        .map((r) => (r.kind === "code" && targets.has(r.addr) ? ">" : "") + hex(r.addr) + r.bytes + r.text + (isJump(r) ? `\u2192${hex(encodedTarget(r))}` : ""))
+        .join(""),
+    );
+    const kept = levelManual(name, level.manual).paragraphs;
+    for (const p of paragraphs(level.manual)) if (!kept.includes(p)) left.set(p, [...(left.get(p) ?? []), name]);
     const rest = squash(summarize(level.mem, shown).join(""));
     for (const version of ["print", "tablet"] as const) {
       const file = join(dir, fileName(level, version));
@@ -84,11 +99,12 @@ await withSite(async (page, origin) => {
       const body = pages.map((p, i) => p.replace(header(i + 1), "")).join("").split(GRID)[0];
       if (!body.startsWith(listing)) fail(`${name} ${version}: listing differs from the site`);
       if (!body.includes(rest)) fail(`${name} ${version}: memory summary missing`);
-      if (!body.endsWith(squash(level.manual.join("")))) fail(`${name} ${version}: manual differs from the site`);
+      if (!body.endsWith(squash(kept.join("")))) fail(`${name} ${version}: manual differs from the site`);
       if (!pages.at(-1)!.includes(GRID)) fail(`${name} ${version}: no trace grid`);
     }
     if (failed === before) console.log(`PASS ${summary}`);
   }
+  if (process.env.SHOW_LEFT_OUT) for (const [p, levels] of left) console.log(`left out of ${levels.length}: ${p}`);
   for (const o of odd) fail(`cheat sheet disagrees with ${o}`);
 });
 await rm(dir, { recursive: true });

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { fileName } from "../scripts/paper";
-import { findLevel, parseListing, shownBytes, summarize } from "../scripts/paper/level";
-import { levelHtml, paginate, wrap } from "../scripts/paper/pages";
+import { findLevel, jumpTarget, landings, levelManual, parseListing, shownBytes, summarize } from "../scripts/paper/level";
+import { levelHtml, paginate, rowText, wrap } from "../scripts/paper/pages";
 
 const LISTING = `4400 <__init_stack>
 4400:  3140 0044      mov\t#0x4400, sp
@@ -109,4 +109,95 @@ test("a last page less than half full shares its page with the trace grid", () =
     }
     expect(shared).toEqual(new Set([true, false]));
   }
+});
+
+test("jumps show where they go, and the lines they land on are marked", () => {
+  const rows = parseListing("4416:  8245 5c01      mov\tr5, &0x015c\n4422:  f923           jnz\t$-0xc <__do_copy_data+0x8>\n4424:  033c           jmp\t$+0x8 <main>\n");
+  expect(rows.map(jumpTarget)).toEqual([undefined, 0x4416, 0x442c]);
+  const targets = new Set([0x4416]);
+  expect(rows.slice(0, 2).map((r) => rowText(r, targets))).toEqual([
+    ">4416 8245 5c01      mov r5, &0x015c",
+    " 4422 f923           jnz $-0xc <__do_copy_data+0x8> \u2192 4416",
+  ]);
+});
+
+test("paginate drops a gap at the top of a column", () => {
+  const line = (html: string) => ({ html });
+  const gap = { html: "", gap: true };
+  const text = (per: number) => paginate([gap, line("a"), line("b"), gap, line("c")], per, 1).map((p) => p[0].map((l) => l.html));
+  expect(text(2)).toEqual([["a", "b"], ["c"]]);
+  expect(text(4)).toEqual([["a", "b", "", "c"]]);
+});
+
+const MANUAL = `Lockitall                                            LOCKIT PRO r b.02
+______________________________________________________________________
+
+              User Manual: Lockitall LockIT Pro, rev b.02
+______________________________________________________________________
+
+OVERVIEW
+
+    - We have fixed issues  with passwords
+      which may be too long.
+    - This lock is attached the the LockIT Pro HSM-1.
+
+DETAILS
+
+    The LockIT Pro b.02  is the first of a new series  of locks. It is
+    controlled by a  MSP430 microcontroller.
+
+    LockIT Pro Hardware Security Module 1 stores the login password.
+
+    New state-of-
+    the-art locks.
+
+    8000000630410123456789abcdef0123456789abcdef
+    0123456789
+
+    This is Software Revision 02.
+
+(c) 2013 LOCKITALL                                            Page 1/1`.split("\n");
+
+test("levelManual keeps what is specific to the level", () => {
+  expect(levelManual("Cusco", MANUAL)).toEqual({
+    lock: "LockIT Pro rev b.02",
+    paragraphs: [
+      "- We have fixed issues with passwords which may be too long.",
+      "- This lock is attached the the LockIT Pro HSM-1.",
+      "New state-of-the-art locks.",
+      "8000000630410123456789abcdef0123456789abcdef0123456789",
+    ],
+  });
+  // the level that introduces the module keeps its description
+  expect(levelManual("Hanoi", MANUAL).paragraphs).toContain("LockIT Pro Hardware Security Module 1 stores the login password.");
+  expect(levelManual("Tutorial", [])).toEqual({ lock: "", paragraphs: [] });
+});
+
+test("landings ignores jumps in data that is only printed as code", () => {
+  const rows = parseListing(`4400 <main>
+4400:  0f93           tst\tr15
+4402:  0124           jz\t$+0x4 <main+0x6>
+4404:  1f53           inc\tr15
+4406:  3041           ret
+4408:  7465           addc.b\t@r5+, r4
+440a:  fc3f           jmp\t$-0x6 <main+0x4>
+440c <other>
+440c:  fe3f           jmp\t$-0x2 <main+0xa>
+`);
+  // 440a is after a ret and nothing leads to it from <main>, but <other> jumps there
+  expect([...landings(rows)].sort()).toEqual([0x4404, 0x4406, 0x440a]);
+  expect([...landings(rows.slice(0, 7))]).toEqual([0x4406]);
+});
+
+test("landings treats push pc and jmp as a call, which returns (Hollywood)", () => {
+  const rows = parseListing(`4400 <main>
+4400:  0012           push\tpc
+4402:  033c           jmp\t$+0x8 <decrypt>
+4404:  3f53           add\t#-0x1, r15
+4406:  fe23           jnz\t$-0x2 <main+0x4>
+4408:  3041           ret
+440a <decrypt>
+440a:  3041           ret
+`);
+  expect([...landings(rows)].sort()).toEqual([0x4404, 0x440a]);
 });

@@ -99,6 +99,86 @@ export function summarize(mem: Uint8Array, shown: Map<number, number>): string[]
   return out;
 }
 
+/** Where a jump goes, or undefined for anything else. The site prints only the distance: "jnz $-0xc". */
+export function jumpTarget(row: Row): number | undefined {
+  const m = row.kind === "code" && /^j\w+ \$([+-])0x([0-9a-f]+)/.exec(row.text);
+  return m ? (row.addr + (m[1] === "+" ? 1 : -1) * parseInt(m[2], 16)) & 0xffff : undefined;
+}
+
+/**
+ * Addresses that jumps land on. The site prints some strings as instructions, and a few of
+ * those look like jumps, so only code that can be reached from the start of a function counts.
+ */
+export function landings(rows: Row[]): Set<number> {
+  const code = rows.filter((r) => r.kind === "code");
+  const labels = new Set(rows.filter((r) => r.kind === "label").map((r) => r.addr));
+  const seen = new Set<Row>();
+  const targets = new Set<number>();
+  const todo = code.flatMap((r, i) => (labels.has(r.addr) ? [i] : []));
+  while (todo.length) {
+    const i = todo.pop()!;
+    const row = code[i];
+    if (!row || seen.has(row)) continue;
+    seen.add(row);
+    const target = jumpTarget(row);
+    if (target !== undefined) {
+      targets.add(target);
+      // a jump into the middle of an instruction (Hollywood) carries on at the next line
+      const next = code.findIndex((r) => r.addr >= target);
+      if (next >= 0) todo.push(next);
+    }
+    // "push pc" then "jmp" is a call that returns to the next line (Hollywood)
+    const call = row.text.startsWith("jmp") && code[i - 1]?.text === "push pc";
+    if (call || !/^(jmp|br|ret|reti)\b/.test(row.text)) todo.push(i + 1);
+  }
+  return targets;
+}
+
+/** Manual text that says nothing about the level; `keepIn` is the level where it is news. */
+export const BOILERPLATE: { text: RegExp; keepIn?: string }[] = [
+  { text: /^(OVERVIEW|DETAILS)$/ },
+  { text: /^Lockitall LOCKIT .* r \w\.\d+ _+$/i },
+  { text: /^User Manual: .* _+$/ },
+  { text: /^\(c\) \d+ LOCKITALL Page 1\/1$/ },
+  { text: /^The LockIT \w+ \w\.\d+ is the \w+ of a new series of locks\./ },
+  { text: /^The LockIT Pro contains a Bluetooth chip/ },
+  { text: /^There is no default password on the LockIT Pro/ },
+  { text: /^This is Hardware Version \w+\.( It contains the Bluetooth connector built in, and .*)?$/ },
+  { text: /^This is Software Revision \d+\.$/ },
+  { text: /^- Lockitall is under new management\.$/, keepIn: "Vancouver" },
+  { text: /^LockIT Pro Hardware Security Module 1 stores/, keepIn: "Hanoi" },
+  { text: /^LockIT Pro Hardware Security Module 2 stores/, keepIn: "Whitehorse" },
+];
+
+/** The manual's paragraphs and bullets, each on one line without the padding that justifies it. */
+export function paragraphs(manual: string[]): string[] {
+  const out: string[] = [];
+  let open = false;
+  for (const line of manual) {
+    const text = line.trim().replace(/\s+/g, " ");
+    if (!text) open = false;
+    else if (!open || text.startsWith("- ")) {
+      out.push(text);
+      open = true;
+    } else {
+      // words split at a hyphen and long hex strings continue without a space
+      const joined = out.at(-1)!.endsWith("-") || (/[0-9a-f]{40}$/.test(out.at(-1)!) && /^[0-9a-f]+$/.test(text));
+      out[out.length - 1] += (joined ? "" : " ") + text;
+    }
+  }
+  return out;
+}
+
+/** The lock's model and the parts of its manual that are specific to this level. */
+export function levelManual(name: string, manual: string[]): { lock: string; paragraphs: string[] } {
+  const all = paragraphs(manual);
+  const title = /^User Manual: Lockitall (.*), (rev \S+)/.exec(all.find((p) => p.startsWith("User Manual")) ?? "");
+  return {
+    lock: title ? `${title[1]} ${title[2]}` : "",
+    paragraphs: all.filter((p) => !BOILERPLATE.some((b) => b.text.test(p) && b.keepIn !== name)),
+  };
+}
+
 const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 export const findLevel = (query: string, names: string[]) => names.find((n) => plain(n) === plain(query));
